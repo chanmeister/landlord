@@ -9,7 +9,7 @@ const PlayMode = (() => {
   }
   function startSession() { newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93'];
-  const hintsOn = () => Store.get('hints', true);
+  const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
   let rp = null, nameOverride = null; // full replay on the real table (see "Full replay" below)
   // Developer options: shown = whose cards are in the hand area (you, or a bot you're playing for);

@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.72';
+const APP_VERSION = '1.73';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -66,7 +66,7 @@ const App = (() => {
       h('span', { class: 'sub' }, 'Layout'),
       seg([['auto', 'Auto'], ['portrait', 'Portrait'], ['landscape', 'Landscape']], Store.get('layout', 'auto'), v => { Store.set('layout', v); applyLayout(); }),
       h('span', { class: 'sub' }, 'Hints'),
-      seg([[true, 'On'], [false, 'Off']], Store.get('hints', true), v => { Store.set('hints', v); }),
+      seg([[true, 'On'], [false, 'Off']], Store.get('hints', false), v => { Store.set('hints', v); }),
       h('span', { class: 'sub' }, 'Bots'),
       h('button', { class: 'btn ghost', style: 'padding:8px 10px;font-size:13px', onclick: () => botsModal() }, '🤖 Names & play styles…'),
       h('span', { class: 'sub' }, 'Sound'),

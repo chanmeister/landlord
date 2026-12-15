@@ -548,7 +548,9 @@ const AI = (() => {
 
     if (!target) {
       // Leading. Danger: next opponent nearly out → avoid singles/pairs they could finish on.
-      let pool = scored.filter(x => !E.isBomb(x.c) || scored.every(y => E.isBomb(y.c)));
+      // Bombs, and four + one (a bomb carrying a single), are kept back as control while other plays remain.
+      const control = c => E.isBomb(c) || c.type === 'quad1';
+      let pool = scored.filter(x => !control(x.c) || scored.every(y => control(y.c)));
       // Leading a lone 2 or joker (or a pair of them) just to win the lead back wastes a control
       // card, unless it's one of your last two plays.
       if (plan(hand).length > 2) pool = pool.map(x => ({ ...x, cost: x.cost + (!E.isBomb(x.c) && x.c.n <= 2 && x.c.key[0] >= 15 ? 1.5 : 0) })).sort((a, b) => a.cost - b.cost);
@@ -619,7 +621,7 @@ const AI = (() => {
       // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
       // before the landlord; if they are, they can shed a low card of their own on it.
       if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && minOpp > 2) {
-        const low = pool.filter(x => !E.isBomb(x.c) && x.c.key[0] <= 11)
+        const low = pool.filter(x => !control(x.c) && x.c.key[0] <= 11)
           .map(x => ({ ...x, l: x.cost + x.c.key[0] * 0.15 })).sort((a, b) => a.l - b.l)[0];
         if (low) return { play: low.c, why: 'A teammate plays next: get rid of your low cards. They can cover it before the landlords.' };
       }
