@@ -190,6 +190,12 @@ const AI = (() => {
     if (ctx._gamble === undefined) ctx._gamble = Math.random() < a * 0.8;
     return ctx._gamble;
   };
+  // The ends of the slider. Level 0 (aggr -1) almost never bids; level 10 (aggr +1) bids 3 on every hand,
+  // and only goes to 4 or more with something to hope on: a bomb, or 3+ triples that the middle cards could turn into bombs.
+  const isMax = a => a >= 0.99, isMin = a => a <= -0.99;
+  const bombCount = hand => plan(hand).filter(c => E.isBomb(c)).length;
+  const tripleCount = hand => { const cm = E.countMap(hand); return Object.values(cm).filter(n => n === 3).length; };
+  const maxDecent = hand => bombCount(hand) >= 1 || tripleCount(hand) >= 3;
   const maxBidFor = s => (s >= 15 ? 7 : s >= 13 ? 6 : s >= 11 ? 5 : s >= 9.5 ? 4 : s >= 8 ? 3 : 0);
   // Bidding keeps going round until everyone else passes. Bots raise one step at a time;
   // strong hands sometimes hold back early to let others commit first.
@@ -202,9 +208,14 @@ const AI = (() => {
       const pl = plan(hand), bombs = pl.filter(c => E.isBomb(c)).length;
       const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
       const support = rest.length <= 6 || high >= 6;
-      if (-a >= 0.6) want = bombs >= 2 && support ? maxBidFor(s - 1) : 0;
+      if (isMin(a)) want = bombs >= 3 && support ? Math.min(4, maxBidFor(s - 2)) : 0; // even two bombs aren't enough
+      else if (-a >= 0.6) want = bombs >= 2 && support ? maxBidFor(s - 1) : 0;
       else want = maxBidFor(s - 3 * -a);
     } else {
+      if (isMax(a)) { // bids 3 every hand however weak; 4+ only with a bomb or lots of triples
+        want = maxDecent(hand) ? Math.max(5, maxBidFor(s + 2.5)) : 3;
+        return want > currentBid ? Math.max(3, currentBid + 1) : 0;
+      }
       // Aggressive: bid on hope (the kitty may fill the gaps), and bid high straight away.
       want = maxBidFor(s + 2.5 * a);
       if (a >= 0.6 && want > currentBid) return Math.max(3, currentBid + 1, Math.min(want, currentBid + 2));
@@ -220,7 +231,16 @@ const AI = (() => {
     const a = profOf(profile).aggr, s = strength(hand);
     const pl = plan(hand), bombs = pl.filter(c => E.isBomb(c)).length;
     let txt = `strength ${r1(s)} (${bombs} bomb${bombs === 1 ? '' : 's'}, ${pl.length} plays to empty)`, want;
-    if (a < 0 && -a >= 0.6) {
+    if (isMin(a)) {
+      const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
+      const ok = bombs >= 3 && (rest.length <= 6 || high >= 6);
+      want = ok ? Math.min(4, maxBidFor(s - 2)) : 0;
+      txt += ok ? ' · lowest level: has 3 bombs and support' : ' · lowest level: won\'t bid without 3 bombs and strong support';
+    } else if (isMax(a)) {
+      const t = tripleCount(hand), ok = maxDecent(hand);
+      want = ok ? Math.max(5, maxBidFor(s + 2.5)) : 3;
+      txt += ok ? ` · highest level: bids 3 on anything, and has ${bombs ? bombs + ' bomb' + (bombs > 1 ? 's' : '') : t + ' triples'} so will go higher` : ' · highest level: bids 3 on anything, but no bomb or 3+ triples to go higher';
+    } else if (a < 0 && -a >= 0.6) {
       const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
       const ok = bombs >= 2 && (rest.length <= 6 || high >= 6);
       want = ok ? maxBidFor(s - 1) : 0;
@@ -233,7 +253,7 @@ const AI = (() => {
   }
   function kittyWhy(hand, profile, k) {
     const a = profOf(profile).aggr, s = strength(hand);
-    return `strength ${r1(s)} → takes ${k} (12+ takes 2, 9+ takes 3, weaker takes 4${a > 0 ? '; aggressive, so takes more hoping for bombs and jokers' : ''})`;
+    return `strength ${r1(s)} → takes ${k} (12+ takes 2, 9+ takes 3, weaker takes 4${isMax(a) ? '; highest level, so always takes all 5' : a > 0 ? '; aggressive, so takes more hoping for bombs and jokers' : ''})`;
   }
 
   function bidAdvice(hand) {
@@ -245,6 +265,7 @@ const AI = (() => {
   // Kitty is face down: bidder only chooses how many to take (1..5).
   function kittyCount(hand, profile) {
     const a = profOf(profile).aggr, s0 = strength(hand);
+    if (isMax(a)) return 5; // highest level: takes every middle card
     if (a > 0) return Math.min(5, (s0 >= 12 ? 2 : s0 >= 9 ? 3 : 4) + Math.round(1.6 * a)); // aggressive: take lots, hoping for bombs and jokers
     const s = s0;
     return s >= 12 ? 2 : s >= 9 ? 3 : 4;
