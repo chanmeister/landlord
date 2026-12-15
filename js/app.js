@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.83';
+const APP_VERSION = '1.84';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -183,14 +183,14 @@ const App = (() => {
           h('div', { class: 'play-label' }, '🃏', h('span', {}, 'Play vs bots')),
           h('div', { class: 'play-stack' },
             h('button', { class: 'btn gold', onclick: () => { scr.classList.add('hidden'); PlayMode.start(); } }, '🎲  Random bots'),
-            h('button', { class: 'btn', onclick: () => chooseBotsModal(scr) }, '🤖  Choose bots'))),
+            h('button', { class: 'btn gold', onclick: () => chooseBotsModal(scr) }, '🤖  Choose bots'))),
         h('div', { class: 'row', style: 'flex-wrap:nowrap' },
           h('button', { class: 'btn ghost grow', onclick: Replay.historyModal }, '📜  History'),
-          h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules')),
-        h('div', { class: 'wip' },
-          h('div', { class: 'wip-title' }, '🚧 Work in progress'),
-          h('button', { class: 'btn ghost', onclick: () => { scr.classList.add('hidden'); HelperMode.start(); } }, helper && helper.step === 'play' ? '📋  Resume live game helper' : '📋  Live game helper'))),
+          h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules'))),
       h('div', { class: 'settings' }, settingsRows(home, true)),
+      h('div', { class: 'home-btns' }, h('div', { class: 'wip' },
+        h('div', { class: 'wip-title' }, '🚧 Work in progress'),
+        h('button', { class: 'btn ghost', onclick: () => { scr.classList.add('hidden'); HelperMode.start(); } }, helper && helper.step === 'play' ? '📋  Resume live game helper' : '📋  Live game helper'))),
       h('div', { class: 'version' }, 'Version ' + APP_VERSION));
   }
   return { home, optionsModal, applyPrefs };

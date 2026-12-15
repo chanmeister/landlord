@@ -56,7 +56,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 ## Log
 - v1.80–v1.82 (part 14): bots Mandy, Nick, Alice; 5 of 8 drawn each game; scores keep running for everyone; level names; level 0/10 bidding.
 - v1.83 (part 15): home has "Play vs bots" → 🎲 Random bots / 🤖 Choose bots (pick 5, saved as `chosenBots`, passed as `PlayMode.start({bots})`);
-  Live game helper moved to a 🚧 Work in progress section; buttons raised with a lip and press down, selected `.seg` options flat with a gold outline.
+  Live game helper in a 🚧 Work in progress section below the settings (v1.84, both play buttons gold); buttons raised with a lip and press down, selected `.seg` options flat with a gold outline.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
