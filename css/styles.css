@@ -405,3 +405,6 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 /* Home: secondary buttons (History, Rules, Live game helper, Bots) less raised (v1.85) */
 #home .btn.ghost{box-shadow:0 1.5px 0 #08190f,inset 0 1px 0 rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.05))}
 #home .btn.ghost:active{transform:translateY(1px);box-shadow:0 .5px 0 #08190f}
+/* Landlord glow behind a bot's avatar (v1.86). drop-shadow, so it sits alongside the turn pulse (box-shadow). */
+.seat.lord .avatar{filter:drop-shadow(0 0 5px rgba(242,193,78,.95)) drop-shadow(0 0 14px rgba(242,193,78,.6));animation:none}
+.seat.lord.turn .avatar{animation:pulse 1.1s infinite}

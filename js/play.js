@@ -227,7 +227,8 @@ const PlayMode = (() => {
         const t = Game.team(g, s);
         r.textContent = t === 'L' ? (s === g.bidder ? '👑 L' : 'L') : '';
         r.className = t === 'L' ? 'role show L' : 'role';
-      } else if (r) r.className = 'role';
+        if (s) $('#seat' + s)?.classList.toggle('lord', t === 'L');
+      } else if (r) { r.className = 'role'; if (s) $('#seat' + s)?.classList.remove('lord'); }
     }
     pointArrow();
     miniHands();
