@@ -1,0 +1,63 @@
+# Landlord: notes for Claude
+
+Vincent's 6-player Landlord (Dou Di Zhu) game: you vs 5 bots, house rules, installable web app.
+This file is the handoff. Read it instead of old chats or handoff docs, and update it at the end of each part.
+
+## Keep chats small (Vincent's limit: ~100k tokens, about 40k of which is fixed overhead)
+- Don't search past chats or read old handoff docs. Everything needed is here or in the code.
+- Grep for what you need and cap output (`| cut -c1-200 | head`). `play.js` ~62 KB and `ai.js` ~49 KB: never read whole.
+- Screenshots only when layout matters, cropped to the element. Test with Playwright `evaluate` and printed values first.
+- Heavy jobs (simulations, sweeps): run in a subagent or in files, and bring back only a summary.
+- Give a token estimate before each task, and flag the chat size as it grows. Offer to update this file at ~80k.
+
+## Where things live
+- Live app: artifact slug `40afb2e6-7847-48e3-a2ea-a1a8454eba3b` (https://claude.ai/artifact/8zHmWmD3FRekxoLZRvTcGA).
+- Repo: github.com/chanmeister/landlord, `main`, served at https://chanmeister.github.io/landlord/ (installed PWA on phones).
+- Version: `APP_VERSION` in `js/app.js` (shown in ⚙ Options).
+
+## Release steps (every change)
+1. Bump `APP_VERSION`. Syntax check: `node -e "new Function(require('fs').readFileSync('js/X.js','utf8'))"`.
+2. `list_files` on the artifact, check the repo's files match its sha256 (so nothing is overwritten), publish only the changed files with `publish_files` and the current `base_version`.
+3. Commit as Claude and push the same change: `git -c push.negotiate=true push origin HEAD`. Fetch/rebase first if behind.
+4. Adding or removing a file: update `FILES` and bump `CACHE` in `sw.js`.
+
+## Files (`js/`)
+| File | What |
+| --- | --- |
+| engine.js | Cards, combos, rules (`classify`, `beats`, `isBomb`, `buildDeck`, `shuffle`). Node-loadable. |
+| ai.js | Bots: `plan`, `strength`, `bid`, `kittyCount`, `splitKitty`, `choosePlay`, `bidWhy`/`kittyWhy`. Personality `profile = {style, aggr}`, aggr = (level-5)/5. Node-loadable with engine.js. |
+| bots.js | Bot list (8 defaults), names/styles/levels, level names, `REVS` one-off updates to saved settings (`botsRev`). |
+| game.js | One hand's state machine: deal, bid, kitty, play, score. |
+| play.js | Play vs bots: table UI, game flow (`start`), seating (5 of the bots drawn each game), scores (`botScores` by name, `botRounds` grid), developer tools (`devRefresh`, `showWhy`, undo). |
+| replay-table.js | Full replay on the real table (shares PlayMode state through a bridge object). |
+| history.js | Saved games, game codes (`LL1-…`), summary replay viewer. |
+| helper.js | Live game helper for real games (enter your hand, track cards, advice). |
+| app.js | Home screen, ⚙ Options, Bots menu. |
+| ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
+| backup.js | Export/Import of all saved data. |
+
+## House rules (in engine.js / game.js)
+2 decks + 4 jokers, 17 cards each, 6 middle cards. Bids 3–7, minimum 3; if everyone passes, the opener wins automatically at 2.
+The winning bidder takes 1–5 middle cards and the partner gets the rest; 2 landlords vs 4 tenants.
+To beat a hand: same number of cards and higher (no hand types). 5-card hands use poker ranking; a full house beats another by its triple.
+Consecutive pairs beat a straight of the same card count. Bombs beat anything.
+
+## Bots (bots.js defaults; level 0 Rock … 10 Maniac)
+May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 7.
+Level 10: bids 3 every hand, takes all 5 middle cards, bids 4+ only with a bomb or 3+ triples. Level 0: needs 3 bombs + support to bid.
+Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
+
+## Testing
+- Serve: `python3 -m http.server 8765` in the repo, Playwright on `http://localhost:8765/index.html`.
+- `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
+- Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
+- Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
+
+## Log
+- v1.80–v1.82 (part 14): bots Mandy, Nick, Alice; 5 of 8 drawn each game; scores keep running for everyone; level names; level 0/10 bidding.
+
+## Next (part 15)
+Simulate games headlessly (time a batch first, then ~100k games): per-bot points and win rates, landlords vs tenants by bid,
+automatic anomaly checks (illegal plays, card count, score sums, stalls, bombing a teammate), anomalies saved as `LL1-` game codes.
+Then count how often each 5-card hand is actually available from a dealt hand and compare a ranking by real rarity against the current one.
+Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
