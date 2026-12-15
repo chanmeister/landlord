@@ -106,6 +106,7 @@ const PlayMode = (() => {
   function toggleWhy() {
     const on = !Dev.get('devWhy');
     Store.set('devWhy', on); devRefresh();
+    if (on && lastWhy) showWhy(lastWhy.s, lastWhy.text); // bring back the note for where play is now
     toast(on ? '🧠 Bots\' strategy on · tap a note for the whole log' : 'Bots\' strategy off');
   }
   // Bots' reasons: the latest one on the table (tap it for all of them in the log).
@@ -114,7 +115,9 @@ const PlayMode = (() => {
     devLog.push({ seat: s, text, n: g.played.length, bid });
     showWhy(s, text);
   }
+  let lastWhy = null; // the note for where play is now, kept while strategy is off so 🧠 can bring it back
   function showWhy(s, text) {
+    lastWhy = s == null ? null : { s, text };
     if (!Dev.use('devWhy')) return;
     const w = $('#devWhy'); if (!w) return;
     if (s == null) { w.classList.remove('show'); return; }
@@ -165,7 +168,7 @@ const PlayMode = (() => {
     shown = 0; sel = new Set(); pending = new Set();
     $('#table').querySelectorAll('.panel').forEach(e => e.remove());
     clearBubbles(); setCenter(null); $('#bidLog').innerHTML = '';
-    const w = $('#devWhy'); if (w) w.classList.remove('show');
+    lastWhy = null; const w = $('#devWhy'); if (w) w.classList.remove('show');
     renderHand(); updateSeats(); setTitle(); setControls([]);
     $('#centerLabel').textContent = `↶ Undone · ${names()[g.turn]} leads`;
     toast(`Back to the start of the trick: ${names()[g.turn]} leads`);

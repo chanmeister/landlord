@@ -73,10 +73,12 @@ function PlayReplay(T) {
      what the bot did, and why the bot (as it's set up now) would do that, or what it would do instead. */
   const samePlay = (ids, c) => { if (!ids || !c) return !ids && !c; const ps = a => a.slice().sort((x, y) => x - y).join(); return ps(g.hands.flat().filter(x => ids.includes(x.id)).map(x => x.p)) === ps(c.cards.map(x => x.p)); };
   // look: run the bots' look-ahead too (playing a step forward); jumps skip it so the slider stays quick.
+  // With strategy off (developer options on) the note is still worked out, without the look-ahead, so 🧠 can show it straight away.
   function rpWhy(i, look, showOnly = false) {
-    if (!rp || !Dev.use('devWhy')) return;
+    if (!rp || !Dev.on()) return;
     if (!rp.notes) rp.notes = {};
-    if (!showOnly && !(i in rp.notes)) rp.notes[i] = rpNote(rp.steps[i], look);
+    const on = Dev.use('devWhy');
+    if (!showOnly && (!(i in rp.notes) || (on && look && rp.notes[i] && rp.notes[i].quick))) { rp.notes[i] = rpNote(rp.steps[i], look && on); if (rp.notes[i] && !(look && on)) rp.notes[i].quick = true; }
     const nt = rp.notes[i]; showWhy(nt ? nt.seat : null, nt ? nt.text : '');
   }
   function rpNote(st, look) {
