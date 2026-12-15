@@ -49,8 +49,8 @@ const PlayMode = (() => {
       h('div', { id: 'center' }, h('div', { id: 'centerGhost' }), h('div', { id: 'centerCards' }), h('div', { id: 'centerLabel' }), h('div', { id: 'bidLog' })),
       h('div', { id: 'devBar' },
         h('button', { class: 'icon-btn', id: 'devUndoBtn', onclick: undoTrick, 'aria-label': 'Undo trick', title: 'Undo: back to the start of this trick' }, '↶'),
-        h('button', { class: 'icon-btn', id: 'devLogBtn', onclick: devLogModal, 'aria-label': 'Bots\' strategy log', title: 'Bots\' strategy log' }, '🧠')),
-      h('div', { id: 'devWhy' }));
+        h('button', { class: 'icon-btn', id: 'devLogBtn', onclick: toggleWhy, 'aria-label': 'Bots\' strategy on or off', title: 'Bots\' strategy on/off (tap a note for the whole log)' }, '🧠')),
+      h('div', { id: 'devWhy', onclick: devLogModal, role: 'button', title: 'Tap for the whole strategy log' }));
     const nm = names();
     for (let s = 1; s < 6; s++) {
       const seat = h('div', { class: 'seat pos' + s + (ctl.has(s) && !rp ? ' ctl' : ''), id: 'seat' + s },
@@ -84,10 +84,10 @@ const PlayMode = (() => {
   function devRefresh() {
     const bar = $('#devBar'); if (!bar) return;
     devPlace();
-    const live = !rp && !!g, why = !!g && Dev.use('devWhy'); // strategy also runs in replays; undo is for live games
+    const live = !rp && !!g, why = !!g && Dev.use('devWhy'), brain = !!g && Dev.on(); // strategy also runs in replays; undo is for live games
     $('#devUndoBtn').style.display = live && Dev.use('devUndo') ? '' : 'none';
-    $('#devLogBtn').style.display = why ? '' : 'none';
-    bar.style.display = (live && Dev.use('devUndo')) || why ? '' : 'none';
+    const lb = $('#devLogBtn'); lb.style.display = brain ? '' : 'none'; lb.classList.toggle('on', why); // 🧠 stays so you can switch strategy back on
+    bar.style.display = (live && Dev.use('devUndo')) || brain ? '' : 'none';
     const w = $('#devWhy'); if (w && !why) w.classList.remove('show');
     if (!Dev.use('devControl') && ctl.size) { ctl.clear(); for (let s = 1; s < 6; s++) { const e = $('#seat' + s); if (e) e.classList.remove('ctl'); } }
     if (g) miniHands();
@@ -99,7 +99,13 @@ const PlayMode = (() => {
     $('#seat' + s).classList.toggle('ctl', ctl.has(s));
     toast(ctl.has(s) ? `🎮 You'll play ${names()[s]}'s hand on its turns` : `${names()[s]} plays its own hand again`);
   }
-  // Bots' reasons: the latest one on the table, all of them in the 🧠 log.
+  // Tap 🧠 to switch the bots' strategy notes on or off (same setting as Options › See bots' strategy).
+  function toggleWhy() {
+    const on = !Dev.get('devWhy');
+    Store.set('devWhy', on); devRefresh();
+    toast(on ? '🧠 Bots\' strategy on · tap a note for the whole log' : 'Bots\' strategy off');
+  }
+  // Bots' reasons: the latest one on the table (tap it for all of them in the log).
   const botStyle = s => { const b = botOf(s); return b ? ` · ${Bots.levelText(b.level).toLowerCase()} ${b.style}` : ' · (no bot by this name now: normal settings)'; };
   function devNote(s, text, bid = false) {
     devLog.push({ seat: s, text, n: g.played.length, bid });

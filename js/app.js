@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.73';
+const APP_VERSION = '1.74';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -82,7 +82,7 @@ const App = (() => {
         h('span', { class: 'sub dev-l' }, label),
         h('div', {}, seg([[true, 'On'], [false, 'Off']], Dev.get(key), v => { Store.set(key, v); PlayMode.devRefresh(); }), h('div', { class: 'sub dev-help' }, help)));
       devRow('devHands', '· See bots\' hands', 'Each bot\'s cards show face up under its seat.');
-      devRow('devWhy', '· See bots\' strategy', 'Shows why each bot bid, took middle cards, played or passed. Tap 🧠 on the table for the whole log.');
+      devRow('devWhy', '· See bots\' strategy', 'Shows why each bot bid, took middle cards, played or passed. Tap 🧠 on the table to switch this on or off, and tap a note for the whole log.');
       devRow('devUndo', '· Undo button', 'Tap ↶ on the table to go back to the start of the trick (tap again for the trick before) and play on from there.');
       devRow('devControl', '· Play bots\' hands', 'Tap a bot\'s avatar to take over its seat (🎮). On its turn its cards show in your hand area.');
       rows.push(h('span', { class: 'sub dev-l' }, '· Play a saved deal'),
