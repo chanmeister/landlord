@@ -30,11 +30,12 @@ const PlayMode = (() => {
     const top = rp ? h('div', { class: 'topbar' },
       h('button', { class: 'icon-btn', onclick: rpExit, 'aria-label': 'Close replay' }, '‹'),
       h('div', { class: 'title', id: 'pTitle' }, 'Replay'),
-      h('button', { class: 'btn ghost rp-mode', onclick: rpToSummary, title: 'Switch to the summary replay' }, '📋 Summary'),
+      h('button', { class: 'btn ghost rp-mode', onclick: rpToSummary, title: 'Switch to the summary replay', 'aria-label': 'Summary replay' }, '📋', h('span', { class: 'lbl' }, ' Summary')),
       h('button', { class: 'icon-btn' + (Store.get('rpHands', true) ? ' on' : ''), id: 'rpEye', onclick: rpToggleHands, 'aria-label': 'Show bots\' hands', title: 'Show or hide the bots\' hands' }, '👁'),
       h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.codeModal(rp.rec); }, 'aria-label': 'Game code' }, '🔗'),
       Dev.on() ? h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.dealModal(rp.rec, () => { rpEnd(); }); }, 'aria-label': 'Play this deal', title: 'Play this deal' }, '🎮') : null,
-      h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊')) : h('div', { class: 'topbar' },
+      h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊'),
+      h('button', { class: 'icon-btn', onclick: () => { rpPause(); App.optionsModal(); }, 'aria-label': 'Options' }, '⚙')) : h('div', { class: 'topbar' },
       h('button', { class: 'icon-btn', onclick: leave, 'aria-label': 'Home' }, '‹'),
       h('div', { class: 'title', id: 'pTitle' }, 'Landlord'),
       h('button', { class: 'icon-btn', onclick: trackerModal, 'aria-label': 'Card tracker' }, '🃏'),
@@ -84,7 +85,7 @@ const PlayMode = (() => {
   function devRefresh() {
     const bar = $('#devBar'); if (!bar) return;
     devPlace();
-    const live = !rp && !!g, why = !!g && Dev.use('devWhy'), brain = !!g && Dev.on(); // strategy also runs in replays; undo is for live games
+    const live = !rp && !!g, on = !!g || !!rp, why = on && Dev.use('devWhy'), brain = on && Dev.on(); // a replay builds its table before its game is set up // strategy also runs in replays; undo is for live games
     $('#devUndoBtn').style.display = live && Dev.use('devUndo') ? '' : 'none';
     const lb = $('#devLogBtn'); lb.style.display = brain ? '' : 'none'; lb.classList.toggle('on', why); // 🧠 stays so you can switch strategy back on
     bar.style.display = (live && Dev.use('devUndo')) || brain ? '' : 'none';
