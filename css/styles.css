@@ -370,3 +370,7 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 
 
 @media (max-width:460px){.topbar .rp-mode .lbl{display:none}.topbar .rp-mode{padding-left:9px;padding-right:9px}.topbar{gap:6px}}
+
+/* Tall portrait screens: the bottom seats sit at the foot of the table, so the strategy note goes just above them,
+   in the gap under the played hand, clear of the bots' face-up cards. */
+@media (min-width:600px) and (min-height:860px){#app:not(.landscape) #table>#devWhy{bottom:128px;left:8px;right:8px}}
