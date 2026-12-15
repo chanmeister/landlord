@@ -9,7 +9,7 @@ const PlayMode = (() => {
     seating = all.slice(0, 5);
   }
   function startSession() { newSeating(); ctl.clear(); start(); }
-  const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0']; // seats 0–5; the last two only colour bots 6–7 in the Bots menu
+  const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
   let rp = null, nameOverride = null; // full replay on the real table (see "Full replay" below)

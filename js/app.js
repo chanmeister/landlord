@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.81';
+const APP_VERSION = '1.82';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -115,7 +115,7 @@ const App = (() => {
     render();
     let m;
     m = UI.modal([h('h2', {}, '🤖 Bots'), body,
-      h('p', { class: 'sub', style: 'margin:10px 0 0' }, 'Changes apply from the next game. Each game, 5 of the 7 bots are drawn at random and take random seats. Scores carry on for everyone, whether they sat in or not.'),
+      h('p', { class: 'sub', style: 'margin:10px 0 0' }, `Changes apply from the next game. Each game, 5 of the ${bots.length} bots are drawn at random and take random seats. Scores carry on for everyone, whether they sat in or not.`),
       h('div', { class: 'actions' },
         h('button', { class: 'btn ghost', onclick: async () => {
           if (!await UI.confirm('Reset bots?', 'Puts every bot back to its original name, play style and level.', 'Reset')) return;
