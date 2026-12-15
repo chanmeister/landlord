@@ -33,7 +33,7 @@ const PlayMode = (() => {
       h('button', { class: 'btn ghost rp-mode', onclick: rpToSummary, title: 'Switch to the summary replay', 'aria-label': 'Summary replay' }, '📋', h('span', { class: 'lbl' }, ' Summary')),
       h('button', { class: 'icon-btn' + (Store.get('rpHands', true) ? ' on' : ''), id: 'rpEye', onclick: rpToggleHands, 'aria-label': 'Show bots\' hands', title: 'Show or hide the bots\' hands' }, '👁'),
       h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.codeModal(rp.rec); }, 'aria-label': 'Game code' }, '🔗'),
-      Dev.on() ? h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.dealModal(rp.rec, () => { rpEnd(); }); }, 'aria-label': 'Play this deal', title: 'Play this deal' }, '🎮') : null,
+      h('button', { class: 'icon-btn', id: 'rpDealBtn', style: Dev.on() ? '' : 'display:none', onclick: () => { rpPause(); Replay.dealModal(rp.rec, () => { rpEnd(); }); }, 'aria-label': 'Play this deal', title: 'Play this deal' }, '🎮'),
       h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊'),
       h('button', { class: 'icon-btn', onclick: () => { rpPause(); App.optionsModal(); }, 'aria-label': 'Options' }, '⚙')) : h('div', { class: 'topbar' },
       h('button', { class: 'icon-btn', onclick: leave, 'aria-label': 'Home' }, '‹'),
@@ -89,6 +89,7 @@ const PlayMode = (() => {
     devPlace();
     const live = !rp && !!g, on = !!g || !!rp, why = on && Dev.use('devWhy'), brain = on && Dev.on(); // a replay builds its table before its game is set up // strategy also runs in replays; undo is for live games
     $('#devUndoBtn').style.display = live && Dev.use('devUndo') ? '' : 'none';
+    const pad = $('#rpDealBtn'); if (pad) pad.style.display = Dev.on() ? '' : 'none'; // replay's 🎮 Play this deal
     const lb = $('#devLogBtn'); lb.style.display = brain ? '' : 'none'; lb.classList.toggle('on', why); // 🧠 stays so you can switch strategy back on
     bar.style.display = (live && Dev.use('devUndo')) || brain ? '' : 'none';
     const w = $('#devWhy'); if (w && !why) w.classList.remove('show');
