@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.82';
+const APP_VERSION = '1.83';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -134,6 +134,32 @@ const App = (() => {
       h('div', { class: 'actions' }, h('button', { class: 'btn gold', onclick: () => m.close() }, 'Done'))]);
   }
   window.addEventListener('resize', applyPrefs);
+  // Choose bots: pick exactly 5 of the bots to sit in for this session (seats are still shuffled each game).
+  function chooseBotsModal(scr) {
+    const bots = Bots.list();
+    let sel = (Store.get('chosenBots', null) || []).filter(i => i >= 0 && i < bots.length).slice(0, 5);
+    const list = h('div', { class: 'pick-list' }), count = h('p', { class: 'sub', style: 'text-align:center;margin:8px 0 0' });
+    const go = h('button', { class: 'btn gold', onclick: () => { Store.set('chosenBots', sel); m.close(); scr.classList.add('hidden'); PlayMode.start({ bots: sel }); } }, 'Play');
+    const render = () => {
+      list.replaceChildren(...bots.map((b, i) => h('button', { class: 'pick-bot' + (sel.includes(i) ? ' on' : ''), 'aria-pressed': String(sel.includes(i)),
+        onclick: () => {
+          if (sel.includes(i)) sel = sel.filter(x => x !== i);
+          else if (sel.length < 5) sel.push(i);
+          else { UI.toast('5 bots already chosen: untick one first'); return; }
+          render();
+        } },
+        h('div', { class: 'avatar sm', style: `background:${PlayMode.COLORS[i + 1]}` }, (b.name[0] || '?').toUpperCase()),
+        h('span', { class: 'pick-name' }, b.name),
+        h('span', { class: 'sub' }, `${(Bots.STYLES.find(x => x[0] === b.style) || [, b.style])[1]} · ${Bots.levelText(b.level)}`),
+        h('span', { class: 'pick-tick' }, sel.includes(i) ? '✓' : ''))));
+      count.textContent = sel.length === 5 ? '5 bots chosen. They take random seats each game.' : `Choose 5 bots (${sel.length} of 5 chosen)`;
+      go.disabled = sel.length !== 5;
+    };
+    render();
+    const m = UI.modal([h('h2', {}, '🤖 Choose bots'), list, count,
+      h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => m.close() }, 'Cancel'), go)]);
+  }
+
   function home() {
     applyPrefs();
     PlayMode.stop();
@@ -153,11 +179,17 @@ const App = (() => {
     scr.append(FullScreen.button('home-fs'), fan,
       h('div', { class: 'logo' }, 'Landlord', h('small', {}, '6-player house rules')),
       h('div', { class: 'home-btns' },
-        h('button', { class: 'btn gold', onclick: () => { scr.classList.add('hidden'); PlayMode.start(); } }, '🃏  Play vs bots'),
-        h('button', { class: 'btn', onclick: () => { scr.classList.add('hidden'); HelperMode.start(); } }, helper && helper.step === 'play' ? '📋  Resume live game helper' : '📋  Live game helper'),
+        h('div', { class: 'play-group' },
+          h('div', { class: 'play-label' }, '🃏', h('span', {}, 'Play vs bots')),
+          h('div', { class: 'play-stack' },
+            h('button', { class: 'btn gold', onclick: () => { scr.classList.add('hidden'); PlayMode.start(); } }, '🎲  Random bots'),
+            h('button', { class: 'btn', onclick: () => chooseBotsModal(scr) }, '🤖  Choose bots'))),
         h('div', { class: 'row', style: 'flex-wrap:nowrap' },
           h('button', { class: 'btn ghost grow', onclick: Replay.historyModal }, '📜  History'),
-          h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules'))),
+          h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules')),
+        h('div', { class: 'wip' },
+          h('div', { class: 'wip-title' }, '🚧 Work in progress'),
+          h('button', { class: 'btn ghost', onclick: () => { scr.classList.add('hidden'); HelperMode.start(); } }, helper && helper.step === 'play' ? '📋  Resume live game helper' : '📋  Live game helper'))),
       h('div', { class: 'settings' }, settingsRows(home, true)),
       h('div', { class: 'version' }, 'Version ' + APP_VERSION));
   }

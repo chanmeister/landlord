@@ -3,12 +3,14 @@ const PlayMode = (() => {
   const { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, L, localRect } = UI;
   let table = null; // bots for this game: names and personalities are fixed when a game starts
   let seating = null; // which bot sits in which seat: 5 of the bots drawn at random, in random seats, for every new game
+  let pick = null; // Choose bots: indices of the 5 bots chosen on the home screen (null = Random bots)
   function newSeating() {
-    const all = Bots.list().map((b, i) => i);
+    const n = Bots.list().length;
+    const all = pick && pick.length === 5 && pick.every(i => i >= 0 && i < n) ? pick.slice() : Bots.list().map((b, i) => i);
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     seating = all.slice(0, 5);
   }
-  function startSession() { newSeating(); ctl.clear(); start(); }
+  function startSession(opts = {}) { pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;

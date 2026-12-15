@@ -55,9 +55,21 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 
 ## Log
 - v1.80–v1.82 (part 14): bots Mandy, Nick, Alice; 5 of 8 drawn each game; scores keep running for everyone; level names; level 0/10 bidding.
+- v1.83 (part 15): home has "Play vs bots" → 🎲 Random bots / 🤖 Choose bots (pick 5, saved as `chosenBots`, passed as `PlayMode.start({bots})`);
+  Live game helper moved to a 🚧 Work in progress section; buttons raised with a lip and press down, selected `.seg` options flat with a gold outline.
+- Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## Next (part 15)
-Simulate games headlessly (time a batch first, then ~100k games): per-bot points and win rates, landlords vs tenants by bid,
-automatic anomaly checks (illegal plays, card count, score sums, stalls, bombing a teammate), anomalies saved as `LL1-` game codes.
-Then count how often each 5-card hand is actually available from a dealt hand and compare a ranking by real rarity against the current one.
+## Part 15 findings
+- Sim speed: ~80 ms/game with look-ahead off, ~290 ms with 24 look-ahead deals (2 cores). 100k games ≈ 65 min look-ahead off.
+  `node tools/sim.js <games> <seed> <lookDeals> out.json`; it only writes at the end, so run batches of ~10k.
+  The 100k run was stopped by Vincent (he wanted the probabilities first): no per-bot results yet.
+- 100 test games: no illegal plays, card-count, score-sum, stall or error anomalies. Found: bots bomb their own teammate's
+  trick without going out (~1 in 10 games, only with look-ahead on), e.g. Mandy bombing a teammate's pair of 2s.
+- 5-card hands, chance you can make one (1M deals; 17 cards / 22 cards with 5 middle): straight 73% / 92%, full house 87% / 99%,
+  four + one 25% / 56%, five of a kind (bomb) 3% / 11%; poker-only: flush 98%, straight flush 4%.
+  Without breaking a bomb: straight 68%, full house 76%. So with 2 decks a full house is commoner than a straight:
+  by rarity the straight should beat the full house (app: straight < full house < four + one). Vincent to decide.
+
+## Next (part 16)
+Vincent's call on the 5-card ranking. Fix bombing a teammate (ai.js). Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
