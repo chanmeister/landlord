@@ -75,11 +75,13 @@ const PlayMode = (() => {
 
   /* ---------- Developer options ---------- */
   // Show or hide the developer tools to match Options (called whenever a developer option changes).
-  // In landscape the side seats come down to your cards, so the tools move into your hand area.
+  // The 🧠/↶ buttons sit in your hand area, just above your first card (clear of the seats' cards).
+  // The strategy note joins them in landscape, where the side seats come down to your cards.
   function devPlace() {
     const bar = $('#devBar'), why = $('#devWhy'), hand = $('#hand'), tb = $('#table'); if (!bar || !hand || !tb) return;
     const home = $('#app').classList.contains('landscape') ? hand : tb;
-    if (bar.parentElement !== home) home.append(bar, why);
+    if (bar.parentElement !== hand) hand.append(bar);
+    if (why.parentElement !== home) home.append(why);
   }
   window.addEventListener('resize', () => devPlace());
   function devRefresh() {
@@ -412,6 +414,7 @@ const PlayMode = (() => {
     const L2 = slots(order.length, W);
     hand.style.setProperty('--cw', L2.cw + 'px'); hand.style.setProperty('--ch', L2.ch + 'px');
     hand.style.height = L2.height + 'px';
+    if (L2.pos[0]) { hand.style.setProperty('--hx', L2.pos[0].x + 'px'); hand.style.setProperty('--hy', L2.pos[0].y + 'px'); } // where your first card is, for the 🧠
     hand.classList.toggle('anim', animate);
     order.forEach((c, i) => {
       const el = hand.querySelector(`:scope > .card[data-id="${c.id}"]`); if (!el || c.id === skipId) return;

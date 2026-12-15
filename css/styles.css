@@ -364,6 +364,8 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 .sub.dev-l{padding-left:4px}
 /* Landscape: the developer buttons and the strategy line sit just above your cards, on the left (clear of the side seats) */
 #hand>#devBar{left:2px;top:-18px;bottom:auto;z-index:8}
+#app:not(.landscape) #hand>#devBar{left:max(2px,var(--hx,2px));top:calc(var(--hy,20px) - 38px)}
+#hand:has(>#devBar:not([style*="none"])) #myHint{padding:0 44px}
 #hand>#devWhy{left:80px;right:auto;top:-10px;bottom:auto;margin:0;max-width:min(46%,420px);-webkit-line-clamp:2;z-index:8}
 
 
