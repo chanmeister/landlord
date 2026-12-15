@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f3d2a">
+<title>Landlord</title>
+<meta name="claude:search" content="A phone app for a 6-player version of the Chinese card game Landlord (Dou Di Zhu) played with two decks and four jokers. Play against five computer players on a green felt table with animated dealing, bidding and card play, or use the live game helper to enter a real hand, log every play and get bidding and play advice with a card tracker. Also known as Fight the Landlord.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div id="app">
+  <div id="home" class="screen"></div>
+  <div id="play" class="screen hidden"></div>
+  <div id="helper" class="screen hidden"></div>
+  <div id="replay" class="screen hidden"></div>
+  <div id="toast"></div>
+</div>
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/replay-table.js"></script>
+<script src="js/play.js"></script>
+<script src="js/helper.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/history.js"></script>
+<script src="js/backup.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

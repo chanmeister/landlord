@@ -1,0 +1,780 @@
+/* ===== AI: hand planning, bidding, kitty split, play choice (used by bots and the advisor) ===== */
+const AI = (() => {
+  const E = (typeof Engine !== 'undefined') ? Engine : require('./engine.js');
+
+  // Greedy decomposition of a hand into combos. Returns list of combos.
+  // Best split of a hand into plays: try the greedy split, a version that lets 4-of-a-kind be broken up,
+  // and versions that take each possible straight first (2 levels deep). Keep whichever costs least.
+  const planMemo = new Map();
+  function plan(hand) {
+    const key = hand.map(c => c.p).sort((a, b) => a - b).join(',');
+    let hit = planMemo.get(key);
+    if (!hit) {
+      hit = bestPlan(E.sortCards(hand), 2).map(c => c.cards.map(x => x.p));
+      if (planMemo.size > 5000) planMemo.clear();
+      planMemo.set(key, hit);
+    }
+    // Map the cached ranks back onto this hand's actual cards.
+    const pool = E.sortCards(hand).slice();
+    return hit.map(ps => E.classify(ps.map(p => pool.splice(pool.findIndex(c => c.p === p), 1)[0])));
+  }
+  /* ---- Bot Plan step 1: the situation. While a bot is choosing a play, `view` holds what it can know:
+     unseen cards (not in its hand, not played) and what each opponent has passed on. Plays nobody can
+     beat ("sure winners") then cost almost nothing, so a hand is valued by the plays that could lose. ---- */
+  let view = null;
+  function buildView(ctx) {
+    const seenCm = {}; for (const p of ctx.seen || []) seenCm[p] = (seenCm[p] || 0) + 1;
+    const mineCm = E.countMap(ctx.hand);
+    const u = {}; for (const p of E.ALL_POWERS) u[p] = Math.max(0, E.COPIES(p) - (mineCm[p] || 0) - (seenCm[p] || 0));
+    const myTeam = ctx.teamOf(ctx.me);
+    const opps = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+    // Passes: a player who passed on an opponent's play probably can't beat it (or anything higher of that shape).
+    const passed = {}; let cur = null, curSeat = null, id = 0;
+    for (const e of ctx.history || []) {
+      if (e.ps) { cur = E.classify(e.ps.map(p => ({ p, id: 'h' + id++ }))); curSeat = e.seat; }
+      else if (cur && !E.isBomb(cur) && ctx.teamOf(e.seat) !== ctx.teamOf(curSeat)) (passed[e.seat] = passed[e.seat] || []).push(cur);
+    }
+    // The unseen cards as a pretend hand (up to 4 of each), to ask "could anything out there beat this?"
+    const fake = []; for (const p of E.ALL_POWERS) for (let i = 0; i < Math.min(u[p], 4); i++) fake.push({ p, id: 'u' + p + '_' + i, suit: '' });
+    return { u, opps, counts: ctx.counts, passed, fake, memo: new Map(), gamble: gambleNow(ctx) };
+  }
+  // Could any unseen cards make a (non-bomb) play that beats c?
+  function unseenCanBeat(c) {
+    const k = c.type + c.n + ':' + c.key.join('.');
+    if (!view.memo.has(k)) {
+      // Work out every non-bomb play the unseen cards could make once per decision, grouped by size.
+      if (!view.bySize) {
+        view.bySize = {};
+        for (const x of E.allPlays(view.fake, null, { allKickers: false })) if (!E.isBomb(x)) (view.bySize[x.n] = view.bySize[x.n] || []).push(x);
+      }
+      view.memo.set(k, (view.bySize[c.n] || []).some(x => E.beats(x, c)));
+    }
+    return view.memo.get(k);
+  }
+  // A sure winner (ignoring bombs): no unseen cards beat it, or every opponent still in can't follow it
+  // (too few cards, or they already passed on the same shape at the same rank or higher).
+  function isWinner(c) {
+    if (!view || E.isBomb(c)) return false;
+    if (!unseenCanBeat(c)) return true;
+    // An aggressive player bets that a single high card (or pair) still out isn't in an opponent's hand.
+    if (view.gamble && (c.type === 'single' || c.type === 'pair')) {
+      let n = 0; for (let p = c.key[0] + 1; p <= 17; p++) n += c.type === 'single' ? view.u[p] : (view.u[p] >= 2 && p < 16 ? 1 : 0);
+      if (n <= 1) return true;
+    }
+    return view.opps.every(s => view.counts[s] < c.n ||
+      (view.passed[s] || []).some(t => t.type === c.type && t.n === c.n && !E.beats(t, c))); // c is at least as high as what they passed on
+  }
+  function planCost(pl) {
+    let cost = 0;
+    for (const c of pl) {
+      const top = E.isBomb(c) ? 99 : c.key[0];
+      if (isWinner(c)) { cost += 0.25; continue; }
+      cost += 1;
+      if (E.isBomb(c)) cost -= 1.2;
+      else if (top <= 9 && (c.type === 'single' || c.type === 'pair')) cost += 0.35;
+      else if (top >= 15) cost -= 0.4;
+      else if (top >= 14) cost -= 0.2;
+    }
+    return cost;
+  }
+  function bestPlan(hand, depth) {
+    let best = greedyPlan(hand), bc = planCost(best);
+    const consider = pl => { const c = planCost(pl); if (c < bc - 1e-9) { best = pl; bc = c; } };
+    const g0 = E.groups(hand);
+    if (Object.keys(g0).some(p => p < 16 && g0[p].length >= 4)) consider(greedyPlan(hand, { keepBombs: false }));
+    if (depth > 0) {
+      for (const r of E.runs(g0, 1, 5)) {
+        if (r.filter(p => g0[p].length === 1).length < 1) continue; // a straight should soak up at least one loose card
+        const cards = r.map(p => g0[p][0]);
+        const ids = new Set(cards.map(c => c.id));
+        consider([E.classify(cards), ...bestPlan(hand.filter(c => !ids.has(c.id)), depth - 1)]);
+      }
+    }
+    return best;
+  }
+
+  function greedyPlan(hand, { keepBombs = true } = {}) {
+    let rest = E.sortCards(hand);
+    const out = [];
+    const take = cards => {
+      const ids = new Set(cards.map(c => c.id));
+      rest = rest.filter(c => !ids.has(c.id));
+      const c = E.classify(cards);
+      if (c) out.push(c);
+    };
+    let g = E.groups(rest);
+    // joker bomb
+    const bj = g[E.BJ] || [], rj = g[E.RJ] || [];
+    if (bj.length + rj.length >= 2) take([...rj, ...bj].slice(0, 2));
+    // bombs (keep whole)
+    g = E.groups(rest);
+    for (const p of Object.keys(g).map(Number)) if (p < 16 && g[p].length >= (keepBombs ? 4 : 5)) take(g[p]);
+    // straights: prefer ones that consume many singletons
+    for (;;) {
+      g = E.groups(rest);
+      const rs = E.runs(g, 1, 5);
+      if (!rs.length) break;
+      let best = null, bestScore = -1e9;
+      for (const r of rs) {
+        const singles = r.filter(p => g[p].length === 1).length;
+        const breaks = r.filter(p => g[p].length === 2 || g[p].length === 3).length;
+        const sc = singles * 2 - breaks * 1.5 + r.length * 0.1;
+        if (sc > bestScore) { bestScore = sc; best = r; }
+      }
+      if (bestScore < 2) break;
+      take(best.map(p => g[p][0]));
+    }
+    // pair runs
+    for (;;) {
+      g = E.groups(rest);
+      const rs = E.runs(g, 2, 3).filter(r => r.every(p => g[p].length === 2)).sort((a, b) => b.length - a.length);
+      if (!rs.length) break;
+      take(rs[0].flatMap(p => g[p].slice(0, 2)));
+    }
+    // triples, pairs, singles
+    g = E.groups(rest);
+    const trips = [], pairs = [], singles = [];
+    for (const p of Object.keys(g).map(Number).sort((a, b) => a - b)) {
+      const cs = g[p];
+      if (cs.length === 3) trips.push(cs); else if (cs.length === 2) pairs.push(cs); else singles.push(...cs);
+    }
+    // attach low pairs to triples as full houses
+    for (const t of trips) {
+      if (pairs.length && pairs[0][0].p < 14) out.push(E.classify([...t, ...pairs.shift()]));
+      else out.push(E.classify(t));
+    }
+    mergeFullHouses(out);
+    for (const pr of pairs) out.push(E.classify(pr));
+    for (const s of singles) out.push(E.classify([s]));
+    return out;
+  }
+
+  // Combine full houses whose triples are consecutive into "triples + pairs" runs.
+  function mergeFullHouses(out) {
+    for (;;) {
+      const fh = out.filter(c => c.type === 'fullhouse' || c.type === 'airplanepairs');
+      let merged = false;
+      for (let i = 0; i < fh.length && !merged; i++) for (let j = 0; j < fh.length && !merged; j++) {
+        if (i === j) continue;
+        const c = E.classify([...fh[i].cards, ...fh[j].cards]);
+        if (c && c.type === 'airplanepairs') {
+          out.splice(out.indexOf(fh[i]), 1); out.splice(out.indexOf(fh[j]), 1); out.push(c); merged = true;
+        }
+      }
+      if (!merged) return;
+    }
+  }
+
+  // Rough "cost" of a hand: number of turns needed, weighted by weakness.
+  function handCost(hand) {
+    if (!hand.length) return -100;
+    return planCost(plan(hand));
+  }
+
+  function strength(hand) {
+    const cm = E.countMap(hand);
+    let s = (cm[17] || 0) * 3 + (cm[16] || 0) * 2 + (cm[15] || 0) * 1.4 + (cm[14] || 0) * 0.8;
+    const pl = plan(hand);
+    for (const c of pl) if (E.isBomb(c)) s += c.type === 'jokerbomb' ? 2 : 2.5 + (c.n - 4);
+    s -= (pl.length - 9) * 0.6;
+    return s;
+  }
+
+  // Bot personality (Bot Plan step 3). aggr: -1 conservative .. 0 normal .. +1 aggressive.
+  // style: 'balanced' | 'defender' (blocks landlords harder) | 'racer' (goes for it sooner as a tenant).
+  const DEF_PROF = { aggr: 0, style: 'balanced' };
+  const profOf = x => Object.assign({}, DEF_PROF, x || {});
+  // Aggressive bots take a gamble on some turns (the more aggressive, the more often). Decided once per decision.
+  const gambleNow = ctx => {
+    const a = profOf(ctx.profile).aggr; if (a <= 0) return false;
+    if (ctx._gamble === undefined) ctx._gamble = Math.random() < a * 0.8;
+    return ctx._gamble;
+  };
+  const maxBidFor = s => (s >= 15 ? 7 : s >= 13 ? 6 : s >= 11 ? 5 : s >= 9.5 ? 4 : s >= 8 ? 3 : 0);
+  // Bidding keeps going round until everyone else passes. Bots raise one step at a time;
+  // strong hands sometimes hold back early to let others commit first.
+  function bid(hand, currentBid, rnd = Math.random, profile) {
+    const pf = profOf(profile), a = pf.aggr;
+    const s = strength(hand);
+    let want;
+    if (a < 0) {
+      // Cautious: very cautious players only bid with two bombs AND strong support (high cards, or a hand that's mostly made).
+      const pl = plan(hand), bombs = pl.filter(c => E.isBomb(c)).length;
+      const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
+      const support = rest.length <= 6 || high >= 6;
+      if (-a >= 0.6) want = bombs >= 2 && support ? maxBidFor(s - 1) : 0;
+      else want = maxBidFor(s - 3 * -a);
+    } else {
+      // Aggressive: bid on hope (the kitty may fill the gaps), and bid high straight away.
+      want = maxBidFor(s + 2.5 * a);
+      if (a >= 0.6 && want > currentBid) return Math.max(3, currentBid + 1, Math.min(want, currentBid + 2));
+    }
+    if (want <= currentBid) return 0;
+    if (currentBid === 0 && want >= 5 && a <= 0 && rnd() < 0.3) return 0; // sandbag (aggressive players never do)
+    return Math.max(3, currentBid + 1);
+  }
+
+  // Developer options → See bots' strategy: the numbers behind a bot's bid and its middle-card split.
+  const r1 = x => Math.round(x * 10) / 10;
+  function bidWhy(hand, currentBid, profile, amount) {
+    const a = profOf(profile).aggr, s = strength(hand);
+    const pl = plan(hand), bombs = pl.filter(c => E.isBomb(c)).length;
+    let txt = `strength ${r1(s)} (${bombs} bomb${bombs === 1 ? '' : 's'}, ${pl.length} plays to empty)`, want;
+    if (a < 0 && -a >= 0.6) {
+      const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
+      const ok = bombs >= 2 && (rest.length <= 6 || high >= 6);
+      want = ok ? maxBidFor(s - 1) : 0;
+      txt += ok ? ' · very cautious: has 2 bombs and support' : ' · very cautious: won\'t bid without 2 bombs and strong support';
+    } else if (a < 0) { want = maxBidFor(s - 3 * -a); txt += ` · cautious: counts it as ${r1(s - 3 * -a)}`; }
+    else { want = maxBidFor(s + 2.5 * a); if (a > 0) txt += ` · aggressive: counts it as ${r1(s + 2.5 * a)}`; }
+    txt += ` → worth up to ${want || 'nothing'}`;
+    if (!amount && want > currentBid) txt += ' · held back to let others commit first';
+    return txt;
+  }
+  function kittyWhy(hand, profile, k) {
+    const a = profOf(profile).aggr, s = strength(hand);
+    return `strength ${r1(s)} → takes ${k} (12+ takes 2, 9+ takes 3, weaker takes 4${a > 0 ? '; aggressive, so takes more hoping for bombs and jokers' : ''})`;
+  }
+
+  function bidAdvice(hand) {
+    const s = strength(hand);
+    const max = maxBidFor(s);
+    return { strength: Math.round(s * 10) / 10, maxBid: max, plan: plan(hand) };
+  }
+
+  // Kitty is face down: bidder only chooses how many to take (1..5).
+  function kittyCount(hand, profile) {
+    const a = profOf(profile).aggr, s0 = strength(hand);
+    if (a > 0) return Math.min(5, (s0 >= 12 ? 2 : s0 >= 9 ? 3 : 4) + Math.round(1.6 * a)); // aggressive: take lots, hoping for bombs and jokers
+    const s = s0;
+    return s >= 12 ? 2 : s >= 9 ? 3 : 4;
+  }
+  function splitKitty(hand, kitty) {
+    let best = null, bestScore = 1e9;
+    const n = kitty.length;
+    for (let mask = 1; mask < (1 << n) - 1; mask++) {
+      const keep = kitty.filter((_, i) => mask & (1 << i));
+      const give = kitty.filter((_, i) => !(mask & (1 << i)));
+      // own cost after taking; small credit for giving partner high cards
+      const highGiven = give.reduce((a, c) => a + (c.p >= 14 ? 0.25 : 0), 0);
+      const sc = handCost([...hand, ...keep]) - highGiven + keep.length * 0.02;
+      if (sc < bestScore) { bestScore = sc; best = keep; }
+    }
+    return best;
+  }
+
+  function removeCards(hand, cards) {
+    const ids = new Set(cards.map(c => c.id));
+    return hand.filter(c => !ids.has(c.id));
+  }
+
+  /* choosePlay(ctx)
+     ctx = { hand, target (combo or null), lastBySeat, me, teamOf(seat)->'L'|'T', counts{seat:n}, order[] (seats after me in turn order) }
+     returns combo or null (pass) plus a reason string */
+  let lastScored = null;
+  function choosePlay(ctx, opts = {}) {
+    // Card counting for everyone (Bot Plan step 1), then look-ahead near the end (step 2).
+    view = buildView(ctx); lastScored = null;
+    try {
+      const r = choosePlayInner(ctx);
+      if (opts.lookAhead === false || !LOOK.on) return weakFirst(ctx, r);
+      return weakFirst(ctx, lookAhead(ctx, r, lastScored, opts) || r);
+    } finally { view = null; }
+  }
+
+  // Final check on a lead: if the hand also holds a weaker play of the same size that this one beats
+  // (e.g. leading 4 Qs + 1 while holding a small full house), lead the weaker one first. If anyone
+  // beats it, the stronger play can take the lead back.
+  function weakFirst(ctx, r) {
+    const c = r && r.play, hand = ctx.hand;
+    if (ctx.target || !c || E.isBomb(c) || c.n === hand.length) return r;
+    // Only a sure winner (nothing unseen can beat it) can be relied on to take the lead back. An A is not,
+    // while 2s and jokers are still out.
+    if (!isWinner(c)) return r;
+    const used = new Set(c.cards.map(x => x.id));
+    const weak = plan(hand).filter(d => !E.isBomb(d) && d.n === c.n && !d.cards.some(x => used.has(x.id)) && E.beats(c, d)).sort((a, b) => a.key[0] - b.key[0])[0];
+    if (!weak) return r;
+    // Not a small single or pair into an opponent who's nearly out: they could dump cards on it.
+    const myTeam = ctx.teamOf(ctx.me);
+    const minOpp = Math.min(...Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0).map(s => ctx.counts[s]));
+    if (weak.n <= 2 && minOpp <= 3 && hand.length > 6) return r;
+    return { play: weak, why: `Lead your weaker ${E.describe(weak)} first: if anyone beats it, your ${E.describe(c)} can take the lead back.` };
+  }
+
+  /* ---- Bot Plan step 2: look-ahead. Near the end of a hand, deal the unseen cards out at random many times
+     (each player gets the number of cards they hold), play every deal to the end with quick rules, and
+     choose the move that wins most often for the bot's team. Bots only use what they've seen. ---- */
+  const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false };
+  const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, when: 54 };
+  function lookAhead(ctx, base, scored, opts) {
+    const counts = ctx.counts, me = ctx.me;
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const minOther = Math.min(...Object.keys(counts).map(Number).filter(s => s !== me && counts[s] > 0).map(s => counts[s]));
+    if (total > (opts.when || LOOK.when) && minOther > 5 && ctx.hand.length > 5) return null;
+    // Candidate moves: the rule-based choice, the next best few, pass, and bombs.
+    const cand = [];
+    const add = c => { const k = c ? c.cards.map(x => x.id).sort().join() : 'pass'; if (!cand.some(x => x.k === k)) cand.push({ k, c }); };
+    add(base.play);
+    for (const x of (scored || []).filter(x => !E.isBomb(x.c)).slice(0, 4)) add(x.c);
+    for (const x of (scored || []).filter(x => E.isBomb(x.c)).slice(0, 2)) add(x.c);
+    // A trick held by an opponent with 1 card left: beating it is the safe play (else they lead and go out).
+    // Cautious and normal players always take it. An aggressive player sometimes gambles that a teammate
+    // after them will cover it, and lets look-ahead weigh passing.
+    const mustTake = ctx.target && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) !== ctx.teamOf(me) && counts[ctx.lastSeat] <= 1
+      && !(gambleNow(ctx) && ctx.order.some(s => s !== ctx.lastSeat && ctx.teamOf(s) === ctx.teamOf(me) && counts[s] > 0 && ctx.order.indexOf(s) < ctx.order.indexOf(ctx.lastSeat)));
+    if (ctx.target && !mustTake) add(null);
+    if (!ctx.target) {
+      // Never lead exactly as many cards as a nearly-out opponent holds (one higher play and they're out).
+      const myT = ctx.teamOf(me);
+      const minO = Math.min(...Object.keys(counts).map(Number).filter(s => s !== me && ctx.teamOf(s) !== myT && counts[s] > 0).map(s => counts[s]));
+      if (minO <= 2) for (let i = cand.length - 1; i > 0; i--) if (cand[i].c && cand[i].c.n === minO && cand[i].c.n !== ctx.hand.length) cand.splice(i, 1);
+    }
+    if (cand.length < 2) return null;
+    // The unseen cards, every copy.
+    const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < view.u[p]; i++) pool.push(p);
+    const seats = [me, ...ctx.order];
+    const others = ctx.order.filter(s => counts[s] > 0);
+    if (pool.length !== others.reduce((a, s) => a + counts[s], 0)) return null; // counts don't add up (shouldn't happen)
+    // Passes since the last play on the table.
+    let passes = 0; if (ctx.target) for (let i = (ctx.history || []).length - 1; i >= 0 && !ctx.history[i].ps; i--) passes++;
+    const myTeam = ctx.teamOf(me);
+    const wins = cand.map(() => 0); let deals = 0;
+    const t0 = Date.now(), ms = opts.ms || LOOK.ms;
+    const rnd = opts.rnd || Math.random;
+    let uid = 0;
+    while (deals < LOOK.maxDeals && (deals < LOOK.minDeals || Date.now() - t0 < ms)) {
+      for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+      const hands = {}; let k = 0;
+      for (const s of seats) {
+        if (s === me) continue;
+        hands[s] = pool.slice(k, k + counts[s]).map(p => ({ p, id: 'r' + uid++, suit: '' })); k += counts[s];
+      }
+      deals++;
+      for (let ci = 0; ci < cand.length; ci++) {
+        const H = {}; for (const s of seats) H[s] = s === me ? ctx.hand.slice() : hands[s].slice();
+        if (rollout(ctx, H, seats, cand[ci].c, passes) === myTeam) wins[ci]++;
+      }
+      if (Date.now() - t0 > ms * 1.5) break;
+    }
+    const rate = wins.map(w => w / deals);
+    let bi = 0; for (let i = 1; i < cand.length; i++) if (rate[i] > rate[bi]) bi = i;
+    if (bi === 0 || rate[bi] - rate[0] < LOOK.margin) return { ...base, look: { deals, rate: rate[0] } };
+    const pct = x => Math.round(x * 100) + '%';
+    const what = c => c ? E.describe(c) : 'passing';
+    return { play: cand[bi].c, look: { deals, rate: rate[bi] },
+      why: `Looking ahead at ${deals} possible deals of the unseen cards: ${what(cand[bi].c)} wins about ${pct(rate[bi])}, against ${pct(rate[0])} for ${what(cand[0].c)}.` };
+  }
+
+  // Play one deal to the end with quick rules. Returns the winning team.
+  function rollout(ctx, H, seats, first, passes0) {
+    const teamOf = ctx.teamOf, n = seats.length;
+    const idx = {}; seats.forEach((s, i) => idx[s] = i);
+    let target = ctx.target, lastSeat = ctx.lastSeat, passes = passes0, turn = 0;
+    const apply = (s, c) => {
+      if (!c) {
+        passes++;
+        if (passes >= n - 1) { target = null; passes = 0; turn = idx[lastSeat]; return false; }
+        turn = (turn + 1) % n; return false;
+      }
+      const ids = new Set(c.cards.map(x => x.id)); H[s] = H[s].filter(x => !ids.has(x.id));
+      target = c; lastSeat = s; passes = 0;
+      if (!H[s].length) return true;
+      turn = (turn + 1) % n; return false;
+    };
+    if (apply(seats[0], first)) return teamOf(seats[0]);
+    for (let step = 0; step < 400; step++) {
+      const s = seats[turn];
+      const c = quickPlay(s, H, target, lastSeat, teamOf, seats);
+      if (apply(s, c)) return teamOf(s);
+    }
+    return null;
+  }
+  // Quick rules for the play-outs: cheap enough to run thousands of times.
+  function quickPlay(s, H, target, lastSeat, teamOf, seats) {
+    const hand = H[s], my = teamOf(s);
+    let oppMin = 99; for (const o of seats) if (teamOf(o) !== my && H[o].length) oppMin = Math.min(oppMin, H[o].length);
+    if (!target) {
+      const pl = greedyPlan(hand);
+      if (pl.length === 1) return pl[0];
+      const nb = pl.filter(c => !E.isBomb(c));
+      if (!nb.length) return pl[0];
+      if (pl.length === 2) return pl.slice().sort((a, b) => (E.isBomb(b) ? 99 : b.key[0]) - (E.isBomb(a) ? 99 : a.key[0]))[0];
+      let opts = nb;
+      if (oppMin <= 3) { const safe = nb.filter(c => (oppMin <= 2 ? c.n !== oppMin : c.n > oppMin) || c.key[0] >= 14); if (safe.length) opts = safe; }
+      return opts.slice().sort((a, b) => a.key[0] - b.key[0] || b.n - a.n)[0];
+    }
+    if (teamOf(lastSeat) === my) {
+      if (hand.length <= 6) { const out = E.allPlays(hand, target, { allKickers: false }).find(c => c.n === hand.length); if (out) return out; }
+      return null;
+    }
+    const all = E.allPlays(hand, target, { allKickers: false });
+    if (!all.length) return null;
+    const out = all.find(c => c.n === hand.length); if (out) return out;
+    const nb = all.filter(c => !E.isBomb(c)).sort((a, b) => a.key[0] - b.key[0]);
+    const holderLow = H[lastSeat].length <= 4 || oppMin <= 3;
+    if (nb.length) {
+      const pl = greedyPlan(hand);
+      const natural = nb.find(c => pl.some(q => q.n === c.n && q.cards.every(x => c.cards.some(y => y.id === x.id))));
+      if (natural) return natural;
+      if (holderLow || target.key[0] >= 12 || hand.length <= 6) return nb[0];
+      return null;
+    }
+    const bombs = all.filter(c => E.isBomb(c));
+    if (bombs.length && (holderLow || hand.length - bombs[0].n <= 4)) return bombs[0];
+    return null;
+  }
+
+  function choosePlayInner(ctx) {
+    const { hand, target } = ctx;
+    let cands = E.allPlays(hand, target, { allKickers: false });
+    const myTeam = ctx.teamOf(ctx.me);
+    // Joker bomb vs one joker: normally keep the pair together. But if an opponent is making a run
+    // (down to 3 cards or fewer) on a single, and nothing else in my hand beats it, one joker may take
+    // the trick and still leave the other joker in hand, so play one joker before the whole bomb.
+    const jokers = hand.filter(c => c.p >= 16).length;
+    if (jokers >= 2 && hand.length > 2) {
+      const isJ = c => c.type === 'single' && c.key[0] >= 16;
+      const oppLow = Object.keys(ctx.counts).map(Number).some(s => s !== ctx.me && ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0 && ctx.counts[s] <= 3);
+      if (target && target.type === 'single' && oppLow && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) !== myTeam) {
+        // Only a single nobody else can beat is safe: if they beat it, they take the lead and finish.
+        const seenCm = {}; for (const p of ctx.seen || []) seenCm[p] = (seenCm[p] || 0) + 1;
+        const mineCm = E.countMap(hand);
+        const unseen = p => Math.max(0, E.COPIES(p) - (mineCm[p] || 0) - (seenCm[p] || 0));
+        // Aggressive players gamble: they'll risk one higher card still being out there.
+        const risk = gambleNow(ctx) ? 1 : 0;
+        const safe = c => { let n = 0; for (let p = c.key[0] + 1; p <= 17; p++) n += unseen(p); return n <= risk; };
+        const singles = cands.filter(c => c.type === 'single').filter(safe).sort((a, b) => a.key[0] - b.key[0]);
+        const plain = singles.find(c => !isJ(c)), one = singles.find(isJ);
+        if (plain) return { play: plain, why: 'An opponent is making a run: nothing still out can beat this single, so your joker bomb stays whole.' };
+        if (one) return { play: one, why: `An opponent is making a run: nothing still out can beat your ${E.describe(one)}, so it takes the trick and keeps your other joker.` };
+        // Otherwise a single could be beaten and let them finish: fall through to the bomb.
+      }
+      const kept = cands.filter(c => !isJ(c));
+      if (kept.length || target) cands = kept;
+    }
+    const opponents = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam);
+    const minOpp = Math.min(...opponents.map(s => ctx.counts[s]));
+    const nextSeat = ctx.order[0];
+    const nextIsOpp = nextSeat !== undefined && ctx.teamOf(nextSeat) !== myTeam;
+    // Guard: a tenant who plays just before a landlord. Before the bidder it matters most;
+    // before the bidder's partner it matters less (they didn't bid).
+    const pf = profOf(ctx.profile), aggr = pf.aggr;
+    const gamble = gambleNow(ctx);
+    const cautious = Math.max(0, -aggr), holdBombs = cautious >= 0.4; // cautious players sit on bombs until the last moment
+    let guard = myTeam === 'T' && nextIsOpp ? (nextSeat === ctx.bidder ? 1 : 0.5) : 0;
+    if (pf.style === 'defender' && guard) guard *= 1.4;
+    const guardWho = guard === 1 ? 'the bidder' : 'a landlord';
+
+    // Read strength from the bidding. maxBid[s]: highest bid that player made (0 = never bid,
+    // undefined = unknown). Never bidding, not even 3, means no bomb and probably few high cards.
+    const maxBid = ctx.maxBid || {};
+    const estTurns = s => {
+      let t = ctx.counts[s] / 2.4;
+      const b = maxBid[s];
+      if (b === 0) t += 1.2;
+      else if (b >= 3) t -= (b - 2) * 0.45;
+      return Math.max(t, 0.5);
+    };
+    const oppNoBomb = opponents.length > 0 && opponents.every(s => maxBid[s] === 0);
+    // Tenant "go for it": if I can plausibly go out before any landlord, stop defending and
+    // shed my lowest cards instead.
+    // A big bidder (5+) needs extra attention: guard against them harder.
+    const bigBid = ctx.bidder != null && ctx.teamOf(ctx.bidder) !== myTeam && (maxBid[ctx.bidder] || 0) >= 5;
+    if (guard === 1 && bigBid) guard = 1.5;
+    // Card counting: what's left unseen (not in my hand, not played yet).
+    const seenCm = {}; for (const p of ctx.seen || []) seenCm[p] = (seenCm[p] || 0) + 1;
+    const mineCm = E.countMap(hand);
+    const unseen = p => Math.max(0, E.COPIES(p) - (mineCm[p] || 0) - (seenCm[p] || 0));
+    // Could a player holding exactly k cards beat combo c with all of them (and so go out)?
+    const canFinishOver = (c, k) => {
+      if (!c || c.type === 'jokerbomb') return false;
+      if (k === 2 && unseen(E.BJ) + unseen(E.RJ) >= 2 && !gamble) return true; // a joker bomb is possible (aggressive players bet it isn't there)
+      if (E.isBomb(c) || c.n !== k || !['single', 'pair'].includes(c.type)) return false;
+      for (let p = c.key[0] + 1; p <= 17; p++) if (unseen(p) >= k && !(k === 2 && p >= 16)) return true;
+      return false;
+    };
+    // Tenants who beat another tenant's trick are signalling they're going for it.
+    const racers = new Set();
+    {
+      let last = null, passes = 0;
+      for (const e of ctx.history || []) {
+        if (e.ps) {
+          if (last != null && last !== e.seat && ctx.teamOf(last) === 'T' && ctx.teamOf(e.seat) === 'T') racers.add(e.seat);
+          last = e.seat; passes = 0;
+        } else if (++passes >= 5) { last = null; passes = 0; }
+      }
+    }
+    // Race thresholds were tuned on the plain (no card counting) hand value, so measure that here.
+    const myCost = handCost(hand);
+    const rc = pf.style === 'racer' ? { max: 6, sure: 3.5, edge: 0.2 } : pf.style === 'defender' ? { max: 4.5, sure: 2.2, edge: 1.1 } : { max: 5, sure: 2.5, edge: 0.8 };
+    const race = myTeam === 'T' && myCost <= rc.max && (myCost <= rc.sure || myCost + rc.edge < Math.min(...opponents.map(estTurns)));
+    if (race) guard = 0;
+    // Tenant teamwork: if another tenant is clearly closer to going out (few cards, or already racing),
+    // they are the runner and I'm a helper. Helpers don't take the runner's tricks, take tricks off the
+    // landlords instead, and feed the runner a play they can follow when they're nearly out.
+    let runner = null;
+    if (HELP.on && myTeam === 'T' && !race) {
+      // Nobody shows their cards, so this is a guess from what the table saw: cards left, whether they beat
+      // another tenant's trick, and bidding (a tenant who bid and lost the bid has a good hand). Re-checked every turn.
+      const est = s => ctx.counts[s] / 2.4 - (racers.has(s) ? 0.8 : 0) - ((maxBid[s] || 0) >= 3 ? 0.4 + 0.25 * (maxBid[s] - 3) : 0);
+      const mates = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) === 'T' && ctx.counts[s] > 0).sort((a, b) => est(a) - est(b));
+      const m = mates[0];
+      if (m != null && (ctx.counts[m] <= 6 || racers.has(m) || (maxBid[m] || 0) >= 3) && est(m) + 1 < myCost) runner = m;
+    }
+    const helper = runner != null;
+    const nm = s => (ctx.names && ctx.names[s]) || 'your teammate';
+    if (helper && guard < 0.7 && nextIsOpp) guard = 0.7; // helpers lead awkward plays into the landlords
+    const raceWhy = oppNoBomb ? 'The landlords never bid, so they likely have no bombs. You can race to go out' : 'Your hand can go out before the landlords, so race';
+
+    // win immediately
+    const out = cands.find(c => c.n === hand.length);
+    if (out) return { play: out, why: 'Plays out your last cards to win.' };
+
+    const baseCost = handCost(hand);
+    const scored = cands.map(c => {
+      const after = removeCards(hand, c.cards);
+      let cost = handCost(after);
+      const top = E.isBomb(c) ? 50 : c.key[0];
+      // prefer dumping low stuff, keep strength
+      cost += top * 0.012;
+      if (E.isBomb(c)) cost += 1.6 + (c.type === 'jokerbomb' ? 0.8 + 0.4 * c.key[0] : 0); // joker bombs are worth saving (more so with a red joker)
+      // Near the end, a bigger hand that leaves one single is strong: the single can still go on someone else's lead.
+      if (!E.isBomb(c) && c.n >= 2 && after.length === 1) cost -= 0.6;
+      // a 2 or joker is a control card: don't spend it on a low trick unless someone is getting close
+      else if (target && top >= 15 && (target.key ? target.key[0] : 0) <= 10 && minOpp > 4) cost += 1.0;
+      return { c, cost };
+    }).sort((a, b) => a.cost - b.cost);
+    lastScored = scored;
+
+    if (!target) {
+      // Leading. Danger: next opponent nearly out → avoid singles/pairs they could finish on.
+      let pool = scored.filter(x => !E.isBomb(x.c) || scored.every(y => E.isBomb(y.c)));
+      // Leading a lone 2 or joker (or a pair of them) just to win the lead back wastes a control
+      // card, unless it's one of your last two plays.
+      if (plan(hand).length > 2) pool = pool.map(x => ({ ...x, cost: x.cost + (!E.isBomb(x.c) && x.c.n <= 2 && x.c.key[0] >= 15 ? 1.5 : 0) })).sort((a, b) => a.cost - b.cost);
+      // Don't lead small into an opponent who is low on cards: they can dump a card or two on it and keep going.
+      // OK only early on, or with a strong follow-up of the same shape (e.g. a pair of 2s) while making a run.
+      if (minOpp <= 3) {
+        // A follow-up: a clearly higher play of the same shape (e.g. lead 10-10 and keep J-J, or a pair of 2s).
+        const followUp = (c, min = 11) => cands.some(y => y !== c && !E.isBomb(y) && y.type === c.type && y.n === c.n && y.key[0] >= Math.max(min, c.key[0] + 1) &&
+          !y.cards.some(k => c.cards.some(z => z.id === k.id)));
+        const smallPen = x => {
+          if (E.isBomb(x.c) || x.c.n > minOpp || x.c.n > 2) return 0; // they can't follow a bigger play at all, so lead it low
+          const top = x.c.key[0];
+          if (top >= 14) return 0;
+          if ((hand.length <= 6 && followUp(x.c)) || (race && followUp(x.c, 15))) return 0;
+          return (top <= 10 ? 2.2 : 1.2) * 1.5;
+        };
+        pool = pool.map(x => ({ ...x, cost: x.cost + smallPen(x), small: smallPen(x) > 0 })).sort((a, b) => a.cost - b.cost);
+      }
+      if (minOpp <= 2) {
+        // Never lead exactly as many cards as they have left: one higher play of that size and they're out.
+        // (Into 2 cards a single is fine: it only takes them to 1, and there's still a chance to bomb.)
+        const safe = pool.filter(x => x.c.n !== minOpp);
+        if (safe.length) pool = safe;
+        else pool = pool.slice().sort((a, b) => b.c.key[0] - a.c.key[0]); // only short plays left: lead the highest
+      }
+      // Sure winners first: if at most one play in the hand could be beaten, lead the winners
+      // (keeping the lead each time) and finish with that last play.
+      {
+        const pl = plan(hand);
+        const wins = pl.filter(c => isWinner(c)), losers = pl.filter(c => !E.isBomb(c) && !isWinner(c));
+        // One weak play with a sure winner of the same shape (e.g. a small full house and 4 Qs + 1):
+        // lead the weak one first. If anyone beats it, the winner takes the lead back.
+        if (pl.length > 1 && wins.length && losers.length === 1) {
+          const lo = losers[0], back = wins.find(w => w.n === lo.n && E.beats(w, lo));
+          if (back) return { play: lo, why: `Lead your weaker ${E.describe(lo)} first: if anyone beats it, your ${E.describe(back)} takes the lead back.` };
+        }
+        if (pl.length > 1 && wins.length && losers.length <= 1) {
+          const w = wins.sort((a, b) => b.n - a.n)[0];
+          return { play: w, why: losers.length ? `Nobody can beat your ${E.describe(w)}: lead your sure winners, then finish with your last play.` : `Nobody can beat your ${E.describe(w)}: lead your sure winners to go out.` };
+        }
+      }
+      // Helper: the runner is down to 1 or 2 cards. Lead my lowest play of that size (or a low single into 2)
+      // so they can go out, or at least shed, on it. Not if a landlord is just as close: they'd go out on it.
+      // Runner sits right after me with a few cards: lead low so they can shed (no landlord plays in between).
+      if (helper && HELP.feedNext && ctx.order[0] === runner && ctx.counts[runner] > 2 && ctx.counts[runner] <= 5 && minOpp > 3 && hand.length > 2) {
+        const f = scored.filter(x => !E.isBomb(x.c) && x.c.n === 1 && x.c.key[0] <= 11).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
+        if (f) return { play: f.c, why: `${nm(runner)} plays next and is close to going out: lead low so they can shed a card.` };
+      }
+      if (helper && HELP.feed && ctx.counts[runner] <= 2 && minOpp > 2 && hand.length > 1) {
+        const k = ctx.counts[runner];
+        const low = n => scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
+        const f = low(k) || (k === 2 ? low(1) : null);
+        if (f) return { play: f.c, why: `${nm(runner)} has ${k} card${k > 1 ? 's' : ''} left: lead your lowest ${f.c.n === 1 ? 'single' : 'pair'} so they can follow and go out.` };
+      }
+      // Near the end: lead the biggest hand that leaves just one single (e.g. 9-10-J-Q-K-A, keeping a K).
+      // Big hands can only go out on your own lead; a single can still follow someone else's.
+      if (hand.length <= 14) { // any size: a 10-card hand + a single 2 → lead the 10-card hand, keep the 2
+        const big = cands.filter(c => !E.isBomb(c) && c.n >= 2 && c.n === hand.length - 1 && (minOpp > 2 || c.n > minOpp))
+          .sort((a, b) => removeCards(hand, b.cards)[0].p - removeCards(hand, a.cards)[0].p)[0];
+        if (big) return { play: big, why: 'Near the end: play the big hand and keep one single. The single can still go on someone else\'s lead.' };
+      }
+      // if only two plan groups left and one is a near-certain winner, play the strong one first
+      const pl = plan(hand);
+      if (pl.length === 2) {
+        const strong = pl.find(c => E.isBomb(c) || c.key[0] >= 15);
+        if (strong) return { play: strong, why: 'Two plays left: lead the strong one, then go out.' };
+      }
+      // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
+      // before the landlord; if they are, they can shed a low card of their own on it.
+      if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && minOpp > 2) {
+        const low = pool.filter(x => !E.isBomb(x.c) && x.c.key[0] <= 11)
+          .map(x => ({ ...x, l: x.cost + x.c.key[0] * 0.15 })).sort((a, b) => a.l - b.l)[0];
+        if (low) return { play: low.c, why: 'A teammate plays next: get rid of your low cards. They can cover it before the landlords.' };
+      }
+      if (guard) {
+        // lead something awkward for the landlord: avoid cheap singles, favour multi-card hands
+        // Which shapes has this landlord happily played on, and which have they passed on? (Public: everyone saw it.)
+        const likes = {};
+        {
+          let n = 0, passes = 0;
+          for (const e of ctx.history || []) {
+            if (e.ps) { if (!n) n = e.ps.length; if (e.seat === nextSeat) likes[n] = (likes[n] || 0) + 1; passes = 0; }
+            else { if (n && e.seat === nextSeat) likes[n] = (likes[n] || 0) - 1; if (++passes >= 5) { n = 0; passes = 0; } }
+          }
+        }
+        const shapeAdj = n => Math.max(-1, Math.min(1, (likes[n] || 0) * 0.3)) * guard;
+        // Higher cards still unseen: a medium-high single (10 to A) makes the landlord spend a 2 or break up
+        // jokers, while teammates after them may still beat it.
+        const higherOut = c => { let k = 0; for (let p = c.key[0] + 1; p <= 17; p++) k += unseen(p); return k; };
+        const gScore = x => {
+          const c = x.c, n = c.n, top = c.key[0];
+          let v = x.cost + shapeAdj(n);
+          if (n === 1) v += top < 10 ? 0.9 * guard : top <= 14 && higherOut(c) > 0 ? -0.5 * guard : 0;
+          else if (n === 5) v += 0.6 * guard; // landlords often hold a bomb + 1 to shed a low single on it
+          else if (n >= 6) v -= 0.3 * guard; // few players can follow a 6+ card hand
+          else v -= 0.15 * guard;
+          return v;
+        };
+        pool = pool.map(x => ({ ...x, g: gScore(x) })).sort((a, b) => a.g - b.g);
+        const pick = pool[0] || scored[0];
+        const gw = pick.c.n === 1 && pick.c.key[0] >= 10 ? `lead a single they'd have to spend a high card on, and your teammates after them can still beat`
+          : pick.c.n >= 6 ? 'lead a long hand few players can follow' : `lead something they can't easily follow`;
+        return { play: pick.c, why: `You play just before ${guardWho}: ${gw}.` };
+      }
+      const pick = pool[0] || scored[0];
+      if (race && minOpp > 2) return { play: pick.c, why: `${raceWhy}: lead your lowest cards.` };
+      return { play: pick.c, why: leadReason(pick.c, minOpp) };
+    }
+
+    if (!cands.length) return { play: null, why: 'Nothing in your hand beats this.' };
+
+    const lastSeat = ctx.lastSeat;
+    const partnerLeads = ctx.teamOf(lastSeat) === myTeam;
+
+    // Block: an opponent who's nearly out could finish on this trick. Break a made hand if needed.
+    // If the counted cards say they can't beat what's on the table, it's (riskily) safe to pass.
+    const oppAfter = ctx.order.filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+    const finishers = oppAfter.filter(s => ctx.counts[s] <= 2 && canFinishOver(target, ctx.counts[s]));
+    const oppHolds = !partnerLeads && ctx.counts[lastSeat] <= 2;
+    // Aggressive gamble: an opponent holds a low play and is nearly out, but a teammate acts after me before
+    // it comes back round. The safe play is to beat it; an aggressive player bets the teammate covers it.
+    if (oppHolds && !finishers.some(s => s !== lastSeat) && gamble && !E.isBomb(target) && (target.key ? target.key[0] : 0) < 13) {
+      // First: can I take control here (with a play they can't beat) and win out myself? That beats any gamble.
+      const winOut = scored.filter(x => E.isBomb(x.c) || isWinner(x.c)).map(x => ({ x, after: handCost(removeCards(hand, x.c.cards)) }))
+        .filter(o => o.after <= 1.6).sort((p, q) => p.after - q.after || p.x.cost - q.x.cost)[0];
+      if (winOut) return { play: winOut.x.c, why: 'Take control: after this, the rest of your hand can win out.' };
+      const mate = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > 0);
+      if (mate != null) return { play: null, why: 'Aggressive gamble: an opponent is nearly out, but a teammate plays after you on this trick. Keep your cards and bet they cover it.' };
+    }
+    if (finishers.length || oppHolds) {
+      const risk = c => oppAfter.filter(s => ctx.counts[s] <= 2 && canFinishOver(c, ctx.counts[s])).length;
+      const opts = scored.map(x => ({ ...x, r: risk(x.c), b: E.isBomb(x.c) ? 1 : 0 }))
+        .sort((a, b) => a.r - b.r || a.b - b.b || (a.r === 0 ? a.cost - b.cost : b.c.key[0] - a.c.key[0]));
+      const pick = opts[0];
+      const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
+      const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it, even if it breaks up your hand.`
+        : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it, even if it breaks up your hand.`;
+      return { play: pick.c, why: pick.b ? whyBlock.replace(/: .*/, ': bomb to stop them.') : whyBlock };
+    }
+
+    // Big bidder holding the trick: never hand them the lead.
+    if (bigBid && lastSeat === ctx.bidder) {
+      const fa = ctx.order.filter(s => ctx.teamOf(s) === myTeam);
+      // Cheapest play that takes the lead; keep 2s/jokers back unless the bidder is getting low.
+      const nb = scored.filter(x => !E.isBomb(x.c) && x.cost <= baseCost + 1.5 && (x.c.key[0] < 15 || ctx.counts[ctx.bidder] <= 8))[0];
+      if (nb) return { play: nb.c, why: `The bidder bid ${maxBid[ctx.bidder]}: don't let them take the lead.` };
+      const bm = scored.find(x => E.isBomb(x.c) && (x.c.type !== 'jokerbomb' || ctx.counts[ctx.bidder] <= 8));
+      if (bm && (holdBombs ? ctx.counts[ctx.bidder] <= 4 : (!fa.length || ctx.counts[ctx.bidder] <= 12))) return { play: bm.c, why: `The bidder bid ${maxBid[ctx.bidder]}: bomb so they can't take control.` };
+    }
+    // Helper: a landlord holds the trick. Take it back (high if needed) so the tenants get the lead and I can
+    // feed the runner, rather than leaving it to teammates after me.
+    if (helper && HELP.block && !partnerLeads && guard < 1) guard = 1;
+    if (partnerLeads && guard && ctx.counts[lastSeat] > 1) {
+      // teammate played low and the landlord is next: raise it so they can't shed cheaply
+      const tgtTop = target.key ? target.key[0] : 0;
+      if (!E.isBomb(target) && tgtTop < 13) {
+        const raise = scored.filter(x => !E.isBomb(x.c) && x.c.key[0] >= 13 && x.cost <= baseCost + 0.7 * guard)
+          .sort((a, b) => a.cost - b.cost)[0];
+        if (raise) return { play: raise.c, why: `You play just before ${guardWho}: raise your teammate's play so they can't follow cheaply.` };
+      }
+    }
+    // Runner's trick (and no landlord to stop cheaply): don't overtake it to set myself up.
+    if (partnerLeads && helper && HELP.leave && lastSeat === runner) return { play: null, why: `${nm(runner)} looks closest to going out: leave their trick alone.` };
+    if (partnerLeads && race && ctx.counts[lastSeat] > 2) {
+      // racing: shed cards even over a teammate, as long as it doesn't break up the hand
+      // ...but never spend a joker on a teammate's trick unless it takes me out (jokers are for the landlords' cards).
+      const shed = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.1
+        && (!x.c.cards.some(c => c.p >= 16) || handCost(removeCards(hand, x.c.cards)) <= 1));
+      if (shed) return { play: shed.c, why: `${raceWhy}: shed cards even on your teammate's trick.` };
+    }
+    if (partnerLeads) {
+      // let the teammate win the trick, unless we can almost go out cheaply
+      const cheap = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost - 1 && removeCards(hand, x.c.cards).length <= 3);
+      if (cheap && ctx.counts[lastSeat] > 3) return { play: cheap.c, why: 'Your teammate is winning, but this sets you up to go out.' };
+      return { play: null, why: 'Your teammate is winning this trick, so pass.' };
+    }
+
+    const racerHolds = racers.has(lastSeat) && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] <= 8;
+    const danger = ctx.counts[lastSeat] <= 4 || minOpp <= 3 || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
+    const nonBomb = scored.filter(x => !E.isBomb(x.c));
+    const bombs = scored.filter(x => E.isBomb(x.c));
+    // friendly players still to act after me who might cover
+    const friendsAfter = ctx.order.filter(s => ctx.teamOf(s) === myTeam && s !== ctx.me);
+
+    if (nonBomb.length && guard) {
+      // block: among reasonable options take the highest, so the landlord has to spend big
+      // Block high, but don't spend 2s/jokers on a cheap trick while the bidder still has lots of cards.
+      const spendTop = danger || ctx.counts[ctx.bidder] <= 8;
+      const ok = nonBomb.filter(x => x.cost <= nonBomb[0].cost + 0.5 * guard && (spendTop || x.c.key[0] < 15));
+      const block = ok.sort((a, b) => b.c.key[0] - a.c.key[0])[0];
+      if (block && block.cost <= baseCost + 1.2 + guard) return { play: block.c, why: `You play just before ${guardWho}: block them with a high play.` };
+    }
+    if (nonBomb.length) {
+      const best = nonBomb[0];
+      const breaks = best.cost > baseCost + 0.3;
+      const tgtTop = target.key ? target.key[0] : 0;
+      if (race && best.cost <= baseCost + 0.6) return { play: best.c, why: `${raceWhy}: take the lead so you can keep shedding.` };
+      if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: breaks ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'Beats it using cards you would play anyway.' };
+      if (friendsAfter.length && !danger) return { play: null, why: 'Beating this would break up your hand; teammates still get a chance.' };
+      if (best.cost <= baseCost + 1.2) return { play: best.c, why: 'Take control of the trick.' };
+      return { play: null, why: 'Beating this would cost too much; pass.' };
+    }
+    if (bombs.length) {
+      const b = bombs[bombs.length > 1 ? 0 : 0];
+      const afterCost = handCost(removeCards(hand, b.c.cards));
+      if (b.c.type === 'jokerbomb') {
+        // Save joker bombs: only for stopping someone who's making a move, or when the rest of the hand is strong.
+        const move = danger || racerHolds;
+        if (move) return { play: b.c, why: 'An opponent is making a move: this is what the joker bomb is for.' };
+        if (afterCost <= 1.5 - 0.5 * cautious || (race && afterCost <= 2 - cautious)) return { play: b.c, why: 'The rest of your hand is strong: joker bomb to take control and finish.' };
+        return { play: null, why: 'Save the joker bomb. Use it to stop someone making a move, or when the rest of your hand is strong.' };
+      }
+      if (race && afterCost <= (oppNoBomb ? 4 : 3.5) - 2 * cautious) return { play: b.c, why: `${raceWhy}: bomb to take control and run out your hand.` };
+      if (danger || afterCost <= 2.5 - 1.5 * cautious || (!holdBombs && !friendsAfter.length && ctx.counts[lastSeat] <= 6) || (!holdBombs && guard >= 1 && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[ctx.bidder] <= 8)) return { play: b.c, why: danger ? 'An opponent is nearly out: bomb to stop them.' : 'Bomb to take control and run out your hand.' };
+      return { play: null, why: 'Save your bomb for when an opponent is close to going out.' };
+    }
+    return { play: null, why: 'Pass.' };
+  }
+
+  function leadReason(c, minOpp) {
+    if (minOpp <= 2) return 'An opponent is nearly out, so lead something they can\'t easily follow.';
+    if (['straight', 'pairrun', 'airplanepairs', 'fullhouse'].includes(c.type)) return 'Lead a long combo to shed many cards at once.';
+    return 'Lead your weakest set to get rid of it early.';
+  }
+
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP };
+})();
+if (false) module.exports = AI;
+

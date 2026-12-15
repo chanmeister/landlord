@@ -1,0 +1,1098 @@
+/* ===== Play vs bots ===== */
+const PlayMode = (() => {
+  const { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, L, localRect } = UI;
+  let table = null; // bots for this game: names and personalities are fixed when a game starts
+  let seating = null; // which bot sits in which seat: drawn at random each time you start playing vs bots
+  function newSeating() {
+    seating = [0, 1, 2, 3, 4];
+    for (let i = 4; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seating[i], seating[j]] = [seating[j], seating[i]]; }
+  }
+  function startSession() { newSeating(); ctl.clear(); start(); }
+  const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93'];
+  const hintsOn = () => Store.get('hints', true);
+  let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
+  let rp = null, nameOverride = null; // full replay on the real table (see "Full replay" below)
+  // Developer options: shown = whose cards are in the hand area (you, or a bot you're playing for);
+  // ctl = bot seats you've taken over; undoStack = the game at the start of each trick; devLog = bots' reasons.
+  let shown = 0, ctl = new Set(), undoStack = [], devLog = [], liveDealt = false, deal = null, lastScore = null;
+  const names = () => nameOverride || [Store.get('myName', 'You') || 'You', ...(table || Bots.list()).map(b => b.name)];
+  // The bot in seat s. In a replay, the current bot with that seat's name (its settings may have changed since).
+  const botOf = s => { if (s <= 0) return null; const all = Bots.list(); return rp ? all.find(b => b.name === names()[s]) || null : (table || all)[s - 1]; };
+  const profileOf = s => { const b = botOf(s); return b ? Bots.profile(b) : null; };
+  const delay = () => (rp ? 800 / rp.speed : Store.get('speed', 'normal') === 'fast' ? 330 : 800);
+  const rw = ms => wait(rp ? ms / rp.speed : ms); // replay waits follow the 1×/2×/4× speed
+  const alive = ep => ep === epoch;
+
+  /* ---------- Layout ---------- */
+  function build() {
+    const scr = $('#play');
+    scr.innerHTML = '';
+    const top = rp ? h('div', { class: 'topbar' },
+      h('button', { class: 'icon-btn', onclick: rpExit, 'aria-label': 'Close replay' }, '‹'),
+      h('div', { class: 'title', id: 'pTitle' }, 'Replay'),
+      h('button', { class: 'btn ghost rp-mode', onclick: rpToSummary, title: 'Switch to the summary replay' }, '📋 Summary'),
+      h('button', { class: 'icon-btn' + (Store.get('rpHands', true) ? ' on' : ''), id: 'rpEye', onclick: rpToggleHands, 'aria-label': 'Show bots\' hands', title: 'Show or hide the bots\' hands' }, '👁'),
+      h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.codeModal(rp.rec); }, 'aria-label': 'Game code' }, '🔗'),
+      Dev.on() ? h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.dealModal(rp.rec, () => { rpEnd(); }); }, 'aria-label': 'Play this deal', title: 'Play this deal' }, '🎮') : null,
+      h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊')) : h('div', { class: 'topbar' },
+      h('button', { class: 'icon-btn', onclick: leave, 'aria-label': 'Home' }, '‹'),
+      h('div', { class: 'title', id: 'pTitle' }, 'Landlord'),
+      h('button', { class: 'icon-btn', onclick: trackerModal, 'aria-label': 'Card tracker' }, '🃏'),
+      h('button', { class: 'icon-btn', onclick: scoresModal, 'aria-label': 'Scores' }, '🏆'),
+      h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊'),
+      h('button', { class: 'icon-btn', onclick: UI.rulesModal, 'aria-label': 'Rules' }, '?'),
+      h('button', { class: 'icon-btn', onclick: () => App.optionsModal(), 'aria-label': 'Options' }, '⚙'),
+      FullScreen.button());
+    const table = h('div', { id: 'table' },
+      h('div', { class: 'dirbadge', id: 'dirBadge' }),
+      h('div', { class: 'turnArrow', id: 'turnArrow' }, h('div', { class: 'rot', id: 'turnArrowRot' })),
+      h('div', { id: 'center' }, h('div', { id: 'centerGhost' }), h('div', { id: 'centerCards' }), h('div', { id: 'centerLabel' }), h('div', { id: 'bidLog' })),
+      h('div', { id: 'devBar' },
+        h('button', { class: 'icon-btn', id: 'devUndoBtn', onclick: undoTrick, 'aria-label': 'Undo trick', title: 'Undo: back to the start of this trick' }, '↶'),
+        h('button', { class: 'icon-btn', id: 'devLogBtn', onclick: devLogModal, 'aria-label': 'Bots\' strategy log', title: 'Bots\' strategy log' }, '🧠')),
+      h('div', { id: 'devWhy' }));
+    const nm = names();
+    for (let s = 1; s < 6; s++) {
+      const seat = h('div', { class: 'seat pos' + s + (ctl.has(s) && !rp ? ' ctl' : ''), id: 'seat' + s },
+        h('div', { class: 'avatar', style: `background:${COLORS[s]}`, onclick: () => toggleControl(s) }, nm[s][0], h('div', { class: 'role', id: 'role' + s })),
+        h('div', { class: 'name' }, nm[s]),
+        h('div', { class: 'count' }, h('i'), h('b', { id: 'cnt' + s }, '0')));
+      const b = h('div', { class: 'bubble bpos' + s, id: 'bub' + s });
+      table.append(seat, b);
+    }
+    const me = h('div', { id: 'me' },
+      h('div', { id: 'meInfo' },
+        h('div', { class: 'who', id: 'meWho' }, h('span', { class: 'role', id: 'role0' }), h('span', {}, nm[0]), h('span', { class: 'sub', id: 'cnt0' }, '')),
+        h('div', { id: 'preview' }, '')),
+      h('div', { id: 'controls' }),
+      h('div', { id: 'hand', style: 'position:relative' }, h('div', { class: 'bubble mybubble', id: 'bub0' }), h('div', { id: 'myHint' })));
+    scr.append(top, table, me);
+    setupHandInput();
+    renderSortBar();
+    devRefresh();
+  }
+
+  /* ---------- Developer options ---------- */
+  // Show or hide the developer tools to match Options (called whenever a developer option changes).
+  // In landscape the side seats come down to your cards, so the tools move into your hand area.
+  function devPlace() {
+    const bar = $('#devBar'), why = $('#devWhy'), hand = $('#hand'), tb = $('#table'); if (!bar || !hand || !tb) return;
+    const home = $('#app').classList.contains('landscape') ? hand : tb;
+    if (bar.parentElement !== home) home.append(bar, why);
+  }
+  window.addEventListener('resize', () => devPlace());
+  function devRefresh() {
+    const bar = $('#devBar'); if (!bar) return;
+    devPlace();
+    const live = !rp && !!g, why = !!g && Dev.use('devWhy'); // strategy also runs in replays; undo is for live games
+    $('#devUndoBtn').style.display = live && Dev.use('devUndo') ? '' : 'none';
+    $('#devLogBtn').style.display = why ? '' : 'none';
+    bar.style.display = (live && Dev.use('devUndo')) || why ? '' : 'none';
+    const w = $('#devWhy'); if (w && !why) w.classList.remove('show');
+    if (!Dev.use('devControl') && ctl.size) { ctl.clear(); for (let s = 1; s < 6; s++) { const e = $('#seat' + s); if (e) e.classList.remove('ctl'); } }
+    if (g) miniHands();
+  }
+  // Tap a bot's avatar to play its hand yourself (and tap again to hand it back).
+  function toggleControl(s) {
+    if (rp || !Dev.use('devControl')) return;
+    ctl.has(s) ? ctl.delete(s) : ctl.add(s);
+    $('#seat' + s).classList.toggle('ctl', ctl.has(s));
+    toast(ctl.has(s) ? `🎮 You'll play ${names()[s]}'s hand on its turns` : `${names()[s]} plays its own hand again`);
+  }
+  // Bots' reasons: the latest one on the table, all of them in the 🧠 log.
+  const botStyle = s => { const b = botOf(s); return b ? ` · ${Bots.levelText(b.level).toLowerCase()} ${b.style}` : ' · (no bot by this name now: normal settings)'; };
+  function devNote(s, text, bid = false) {
+    devLog.push({ seat: s, text, n: g.played.length, bid });
+    showWhy(s, text);
+  }
+  function showWhy(s, text) {
+    if (!Dev.use('devWhy')) return;
+    const w = $('#devWhy'); if (!w) return;
+    if (s == null) { w.classList.remove('show'); return; }
+    w.innerHTML = ''; w.append(h('b', { style: `color:${COLORS[s]}` }, names()[s] + ': '), text);
+    w.classList.add('show');
+  }
+  function devLogModal() {
+    const nm = names();
+    if (rp) rpPause();
+    const rows = (rp ? rpAllNotes() : devLog).slice().reverse().map(e => h('div', { class: 'devlog-row' }, h('b', { style: `color:${COLORS[e.seat]}` }, nm[e.seat]), ' ', e.text));
+    let m;
+    m = modal([h('h2', {}, '🧠 Bots\' strategy'),
+      h('div', { class: 'devlog' }, rows.length ? rows : h('p', { class: 'sub' }, 'Nothing yet this game.')),
+      h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, (rp ? 'Up to this step, newest first. Each line is what the bot did, then why the bot as it is set up now would do that (or what it would do instead). ' : 'Newest first. ') + 'Bids go by strength: 8+ is worth 3, 9.5+ is 4, 11+ is 5, 13+ is 6, 15+ is 7.'),
+      h('div', { class: 'actions' }, h('button', { class: 'btn gold', onclick: () => m.close() }, 'Close'))]);
+  }
+  const playText = c => (c ? Engine.describe(c) : 'pass');
+  function botWhy(r) {
+    let t = `${playText(r.play)} · ${r.why || ''}`;
+    if (r.look && !/Looking ahead/.test(r.why || '')) t += ` (look-ahead: ${r.look.deals} deals, wins ~${Math.round(r.look.rate * 100)}%)`;
+    return t;
+  }
+  // Undo: the game as it was at the start of each trick, before the lead.
+  const snapG = () => JSON.parse(JSON.stringify(g));
+  function undoSnap() {
+    if (!g || g.phase !== 'play' || g.target) return;
+    const top = undoStack[undoStack.length - 1];
+    if (top && top.played.length === g.played.length) return;
+    undoStack.push(snapG());
+  }
+  async function undoTrick() {
+    if (!g || rp || !undoStack.length || !(g.phase === 'play' || g.phase === 'over')) { toast('Nothing to undo yet'); return; }
+    // Back to the start of this trick; if nothing has been played in it yet, to the start of the trick before.
+    let i = undoStack.length - 1;
+    if (g.phase === 'play' && undoStack[i].played.length === g.played.length && i > 0) i--;
+    if (undoStack[i].played.length === g.played.length) { toast('Already at the first trick'); return; }
+    if (g.phase === 'over') {
+      if (!await confirm('Undo the last trick?', 'Takes this game\'s result off the scores and plays on from the start of the last trick.', 'Undo', false)) return;
+      unscore();
+      document.querySelectorAll('.modal-bg').forEach(e => e.remove());
+    }
+    epoch++;
+    const ep = epoch;
+    document.querySelectorAll('.flyer').forEach(e => e.remove());
+    g = undoStack[i]; undoStack = undoStack.slice(0, i);
+    g = JSON.parse(JSON.stringify(g));
+    devLog = devLog.filter(e => e.n < g.played.length || e.bid); // keep bids and middle cards; drop undone plays
+    shown = 0; sel = new Set(); pending = new Set();
+    $('#table').querySelectorAll('.panel').forEach(e => e.remove());
+    clearBubbles(); setCenter(null); $('#bidLog').innerHTML = '';
+    const w = $('#devWhy'); if (w) w.classList.remove('show');
+    renderHand(); updateSeats(); setTitle(); setControls([]);
+    $('#centerLabel').textContent = `↶ Undone · ${names()[g.turn]} leads`;
+    toast(`Back to the start of the trick: ${names()[g.turn]} leads`);
+    await wait(500);
+    if (!alive(ep)) return;
+    playLoop(ep);
+  }
+  // A finished game that's undone: take its result back off the scores and the round log.
+  function unscore() {
+    if (!lastScore) return;
+    const map = scoreMap();
+    for (const [k, v] of Object.entries(lastScore.add)) map[k] = (map[k] || 0) - v;
+    Store.set('botScores', map);
+    const rounds = Store.get('botRounds', []); rounds.pop(); Store.set('botRounds', rounds);
+    if (lastScore.meta) Store.set('botMeta', lastScore.meta);
+    lastScore = null;
+  }
+  // Bots' hands face up under their seats: in a replay (👁) or with developer options.
+  function miniHands() {
+    const on = rp ? rp.dealt && Store.get('rpHands', true) : liveDealt && Dev.use('devHands');
+    for (let s = 1; s < 6; s++) {
+      const seat = $('#seat' + s); if (!seat) continue;
+      let m = seat.querySelector('.mini');
+      if (!on) { if (m) m.remove(); continue; }
+      if (!m) { m = h('div', { class: 'mini' }); seat.append(m); }
+      m.innerHTML = '';
+      const cs = Engine.sortCards(g.hands[s]);
+      const per = Math.max(6, Math.ceil(cs.length / 2)); // two rows at most
+      for (let r = 0; r < cs.length; r += per) m.append(h('div', { class: 'mrow' }, cs.slice(r, r + per).map(c =>
+        h('span', { class: 'mc' + (c.suit === '♥' || c.suit === '♦' || c.p === 17 ? ' red' : '') + (c.p >= 16 ? ' jk' : '') }, Engine.LABEL[c.p]))));
+    }
+  }
+
+  function setTitle() {
+    const dirTxt = g.dir === 1 ? '↻ clockwise' : '↺ anti-clockwise';
+    const bidTxt = g.bidder !== null ? `Bid ${g.highBid} · ` : '';
+    $('#pTitle').innerHTML = '';
+    $('#pTitle').append(g.practice && !rp ? `Deal of game ${g.practice.from}` : `Game ${gameNo}`, h('span', {}, (rp ? 'Replay · ' : g.practice ? '🎮 practice · ' : '') + bidTxt + dirTxt));
+    $('#dirBadge').textContent = g.dir === 1 ? '↻' : '↺';
+  }
+
+  function updateSeats() {
+    document.body.classList.toggle('bidphase', !!g && (g.phase === 'bidding' || g.phase === 'kitty'));
+    for (let s = 0; s < 6; s++) {
+      const c = $('#cnt' + s);
+      if (c) c.textContent = s === 0 ? (g.hands[0].length ? `· ${g.hands[0].length}` : '') : g.hands[s].length;
+      if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
+      const seat = s === 0 ? $('#meWho') : $('#seat' + s);
+      seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
+      const r = $('#role' + s);
+      if (r && g.bidder !== null) {
+        const t = Game.team(g, s);
+        r.textContent = t === 'L' ? (s === g.bidder ? '👑 L' : 'L') : '';
+        r.className = t === 'L' ? 'role show L' : 'role';
+      } else if (r) r.className = 'role';
+    }
+    pointArrow();
+    miniHands();
+  }
+
+  // Faint arrow on the table pointing at whoever is to act (bidding, Kitty and play).
+  let arrowDeg = null;
+  function pointArrow() {
+    const a = $('#turnArrow'), rot = $('#turnArrowRot');
+    if (!a || !rot) return;
+    const live = g && (g.phase === 'bidding' || g.phase === 'kitty' || g.phase === 'play') && g.turn != null;
+    a.classList.toggle('show', !!live);
+    if (!live) return;
+    if (!rot.firstChild) rot.innerHTML = '<svg viewBox="0 0 102 36"><path d="M4 18H80" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/><path d="M72 5L99 18L72 31Z" fill="#fff"/></svg>';
+    const land = $('#app').classList.contains('landscape');
+    const tb = localRect($('#table').getBoundingClientRect());
+    // Pivot around the ↻/↺ direction badge so the arrow turns around it.
+    const bd = $('#dirBadge') && $('#dirBadge').textContent ? localRect($('#dirBadge').getBoundingClientRect()) : null;
+    // In landscape the badge sits up among the seats, so turn around the middle of the table instead.
+    let t = bd ? { left: bd.left, top: bd.top, width: bd.width, height: bd.height } : tb;
+    // On a short landscape screen the badge sits up among the seats; only then use the open space instead.
+    const crowded = !bd || [1, 2, 3, 4, 5].some(k => {
+      const e = $('#seat' + k); if (!e) return false;
+      const q = localRect(e.getBoundingClientRect()), bx = bd.left + bd.width / 2, by = bd.top + bd.height / 2;
+      const nx = Math.max(q.left, Math.min(bx, q.left + q.width)), ny = Math.max(q.top, Math.min(by, q.top + q.height));
+      return Math.hypot(nx - bx, ny - by) < 70;
+    });
+    if (land && crowded) {
+      // the open space below the seats and above your buttons
+      const hr = localRect($('#hand').getBoundingClientRect());
+      const s3 = localRect($('#seat3').getBoundingClientRect()); // the seat straight across from you
+      const ctl = $('#controls'), ctlR = ctl && ctl.children.length ? localRect(ctl.getBoundingClientRect()) : null;
+      const bottom = hr.top + 20; // the top of your cards: the middle stays put whether or not your buttons show
+      const top = Math.min(s3.top + s3.height, bottom - 40);
+      t = { left: tb.left, width: tb.width, top, height: Math.max(0, bottom - top) };
+    }
+    a.style.left = (t.left + t.width / 2 - tb.left) + 'px'; a.style.top = (t.top + t.height / 2 - tb.top) + 'px';
+    const target = g.turn === 0 ? $('#hand') : $('#seat' + g.turn + ' .count');
+    if (!target) return;
+    const r = localRect(target.getBoundingClientRect());
+    const dx = r.left + r.width / 2 - (t.left + t.width / 2), dy = r.top + r.height / 2 - (t.top + t.height / 2);
+    let deg = Math.atan2(dy, dx) * 180 / Math.PI;
+    if (arrowDeg != null) {
+      // Always turn in the direction of play (seats go 0→5 clockwise on screen, and clockwise = increasing angle).
+      let d = (((deg - arrowDeg) % 360) + 360) % 360; // 0..360, clockwise
+      // Stepping backwards in a replay turns the arrow the other way, as if play were rewinding.
+      const pdir = rp && rp.back ? -g.dir : g.dir;
+      if (pdir === 1) { if (d > 340) d -= 360; }    // tiny wobble back: don't spin a full circle
+      else if (d >= 20) d -= 360;                    // anti-clockwise
+      deg = arrowDeg + d;
+    }
+    arrowDeg = deg;
+
+    const R = land && crowded ? 14 : 26; // tail starts just outside the direction badge
+    // Length: as long as fits. Pointing at you it may pass behind the played cards, down towards your hand;
+    // pointing at a bot, the tip stops short of the bot's seat (avatar, name and card count).
+    const cx = t.left + t.width / 2, cy = t.top + t.height / 2;
+    let room;
+    if (g.turn === 0) {
+      // may tuck behind the top of your cards, but stays clear of your buttons in landscape
+      const ctl = $('#controls'), ctlR = land && ctl && ctl.children.length ? localRect(ctl.getBoundingClientRect()) : null;
+      room = ctlR && crowded ? ctlR.top - cy - 4 : r.top - cy + 24;
+    }
+    else {
+      const seat = localRect($('#seat' + g.turn).getBoundingClientRect());
+      const nx = Math.max(seat.left, Math.min(cx, seat.left + seat.width)), ny = Math.max(seat.top, Math.min(cy, seat.top + seat.height));
+      room = Math.hypot(nx - cx, ny - cy) - 14; // distance to the nearest edge of the seat
+    }
+    // Only the shaft changes length: thickness and head stay full size.
+    const L = Math.round(Math.max(g.turn === 0 && !(land && crowded) ? 64 : 32, Math.min(102, room - R))), svg = rot.firstChild;
+    if (svg.dataset.len !== String(L)) {
+      svg.dataset.len = L;
+      svg.setAttribute('viewBox', `0 0 ${L} 36`);
+      svg.innerHTML = `<path d="M4 18H${L - 22}" stroke="#fff" stroke-width="6.5" stroke-linecap="round"/><path d="M${L - 30} 5L${L - 3} 18L${L - 30} 31Z" fill="#fff"/>`;
+      svg.style.width = L + 'px'; svg.style.height = '36px'; svg.style.top = '-18px';
+    }
+    rot.style.transform = `rotate(${deg}deg) translateX(${R}px)`;
+  }
+  // Re-aim after the layout settles: turning the phone fires resize before the new layout (and your hand) is laid out.
+  let arrowFix = [];
+  window.addEventListener('resize', () => {
+    if (!$('#turnArrow')) return;
+    arrowFix.forEach(clearTimeout);
+    const again = () => { arrowDeg = null; pointArrow(); };
+    requestAnimationFrame(again);
+    arrowFix = [120, 350, 700].map(ms => setTimeout(again, ms));
+  });
+
+  function seatRect(s) {
+    if (s === 0) { const r = $('#hand').getBoundingClientRect(); return { left: r.left, top: r.top + 20, width: r.width, height: r.height - 20 }; }
+    return $('#seat' + s + ' .avatar').getBoundingClientRect();
+  }
+  const centerRect = () => $('#centerCards').getBoundingClientRect();
+
+  function bubble(s, content, cls = '') {
+    const b = $('#bub' + s);
+    if (!b) return;
+    b.className = 'bubble ' + (s === 0 ? 'mybubble ' : 'bpos' + s + ' ') + cls;
+    b.innerHTML = '';
+    if (content == null) return;
+    b.append(...[].concat(content));
+    requestAnimationFrame(() => b.classList.add('show'));
+    if (cls === 'pass' && !(rp && rp.quiet)) Sfx.pass();
+  }
+  function comboBubble(s, combo) {
+    const cs = Engine.sortCards(combo.cards);
+    const shown = cs.slice(0, 7).map(c => cardEl(c, 'sm'));
+    if (cs.length > 7) shown.push(h('span', { style: 'margin-left:4px' }, '+' + (cs.length - 7)));
+    bubble(s, shown);
+  }
+  const clearBubbles = () => { for (let s = 0; s < 6; s++) bubble(s, null); };
+
+  function setCenter(combo, seat) {
+    const cc = $('#centerCards'); cc.innerHTML = '';
+    if (!combo) { $('#centerLabel').textContent = ''; return; }
+    for (const c of Engine.sortCards(combo.cards)) cc.append(cardEl(c, 'md'));
+    $('#centerLabel').textContent = `${names()[seat]}: ${Engine.describe(combo)}`;
+    cc.animate([{ transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
+  }
+
+  /* ---------- Hand: sorting, layout, tap-to-select, drag-to-reorder ---------- */
+  const SUIT_ORDER = { '♠': 0, '♥': 1, '♣': 2, '♦': 3, J: 4 };
+  let custom = []; // remembered manual order (card ids) for this game
+  let pending = new Set(); // middle cards that are mine but not yet picked up (hidden from the hand)
+  const sortMode = () => (Store.get('sortMode', 'rank') === 'custom' ? 'custom' : 'rank');
+
+  function displayCards() {
+    if (shown !== 0) return Engine.sortCards(g.hands[shown]); // a bot's hand you're playing for: by rank
+    const cs = g.hands[0].filter(c => !pending.has(c.id));
+    const mode = sortMode();
+    if (mode === 'custom' && custom.length) {
+      const byId = new Map(cs.map(c => [c.id, c]));
+      const out = custom.filter(id => byId.has(id)).map(id => byId.get(id));
+      const missing = Engine.sortCards(cs.filter(c => !custom.includes(c.id)));
+      return out.concat(missing);
+    }
+    return Engine.sortCards(cs);
+  }
+
+  function setSort(mode) {
+    if (mode === 'custom' && !custom.length) custom = displayCards().map(c => c.id);
+    Store.set('sortMode', mode);
+    renderSortBar();
+    layoutHand(true);
+  }
+
+  function renderSortBar() {
+    const bar = $('#sortBar'); if (!bar) return;
+    bar.innerHTML = '';
+    for (const [m, l] of [['rank', 'Rank'], ['custom', 'Custom']])
+      bar.append(h('button', { class: sortMode() === m ? 'on' : '', onclick: () => setSort(m) }, l));
+  }
+
+  // Slot positions for n cards: one row up to 10, two rows beyond. Card size scales with width.
+  function slots(n, W) {
+    const land = $('#app').classList.contains('landscape');
+    const cw = land ? Math.max(48, Math.min(84, Math.floor($('#app').clientHeight * 0.155))) : Math.max(56, Math.min(90, Math.floor(W / 4.8)));
+    const ch = Math.round(cw * 1.42);
+    const needTwo = k => k > 1 && (W - cw - 8) / (k - 1) < cw * 0.42;
+    const two = needTwo(n);
+    const rows = two ? [Math.ceil(n / 2), n - Math.ceil(n / 2)] : [n];
+    const out = [];
+    rows.forEach((len, ri) => {
+      const step = len > 1 ? Math.min(cw * 0.62, (W - cw - 8) / (len - 1)) : 0;
+      const x0 = (W - (step * (len - 1) + cw)) / 2;
+      for (let i = 0; i < len; i++) out.push({ x: x0 + i * step, y: 20 + ri * Math.round(ch * 0.5) });
+    });
+    return { pos: out, cw, ch, height: 20 + (needTwo(23) ? Math.round(ch * 0.5) : 0) + ch + 6 };
+  }
+
+  function renderHand(animateIn = false, highlightIds = []) {
+    const hand = $('#hand');
+    hand.querySelectorAll(':scope > .card').forEach(e => e.remove());
+    const cs = displayCards();
+    cs.forEach((c, idx) => {
+      const el = cardEl(c);
+      if (sel.has(c.id)) el.classList.add('sel');
+      if (highlightIds.includes(c.id)) { el.classList.add('hint'); setTimeout(() => el.classList.remove('hint'), 2400); }
+      hand.append(el);
+      if (animateIn) el.animate([{ transform: 'translateY(50px) rotate(-8deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, delay: idx * 35, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' });
+    });
+    layoutHand(false);
+    updatePreview();
+  }
+
+  // Position existing card elements in display order (animated when re-sorting).
+  function layoutHand(animate = true, skipId = null) {
+    const hand = $('#hand'); if (!hand) return;
+    const order = displayCards();
+    const W = hand.clientWidth || 360;
+    const L2 = slots(order.length, W);
+    hand.style.setProperty('--cw', L2.cw + 'px'); hand.style.setProperty('--ch', L2.ch + 'px');
+    hand.style.height = L2.height + 'px';
+    hand.classList.toggle('anim', animate);
+    order.forEach((c, i) => {
+      const el = hand.querySelector(`:scope > .card[data-id="${c.id}"]`); if (!el || c.id === skipId) return;
+      el.style.left = L2.pos[i].x + 'px'; el.style.top = L2.pos[i].y + 'px'; el.style.zIndex = i + 1;
+    });
+    hand._slots = L2;
+  }
+
+  function setupHandInput() {
+    const hand = $('#hand');
+    hand.style.touchAction = 'none';
+    let drag = null;
+    hand.addEventListener('pointerdown', e => {
+      const el = e.target.closest && e.target.closest('#hand > .card'); if (!el) return;
+      const r = UI.localRect(el.getBoundingClientRect()), pt = UI.localPoint(e.clientX, e.clientY);
+      if (shown !== 0) { const id = +el.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); el.classList.toggle('sel', sel.has(id)); updatePreview(); return; } // a bot's cards: tap only
+      drag = { el, id: +el.dataset.id, sx: e.clientX, sy: e.clientY, ox: pt.x - r.left, oy: pt.y - r.top, moving: false };
+      hand.setPointerCapture(e.pointerId);
+    });
+    hand.addEventListener('pointermove', e => {
+      if (!drag) return;
+      if (!drag.moving) {
+        if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 9) return;
+        drag.moving = true;
+        // dragging always works on the custom order, starting from whatever is on screen
+        // start from exactly what is on screen (covers a fresh deal and newly picked-up cards)
+        custom = displayCards().map(c => c.id); Store.set('sortMode', 'custom');
+        drag.el.classList.add('dragging');
+        hand.classList.remove('anim');
+      }
+      const hr = UI.localRect(hand.getBoundingClientRect()), pt = UI.localPoint(e.clientX, e.clientY);
+      const x = pt.x - hr.left - drag.ox, y = pt.y - hr.top - drag.oy;
+      drag.el.style.left = x + 'px'; drag.el.style.top = y + 'px';
+      // nearest slot → move card there in the custom order
+      const { pos } = hand._slots;
+      let best = 0, bd = 1e9;
+      pos.forEach((p, i) => { const d = Math.hypot(p.x - x, (p.y - y) * 1.6); if (d < bd) { bd = d; best = i; } });
+      const cur = custom.indexOf(drag.id);
+      if (best !== cur) {
+        custom.splice(cur, 1); custom.splice(best, 0, drag.id);
+        hand.classList.add('anim');
+        layoutHand(true, drag.id);
+      }
+    });
+    const end = () => {
+      if (!drag) return;
+      const d = drag; drag = null;
+      if (d.moving) { d.el.classList.remove('dragging'); layoutHand(true); return; }
+      sel.has(d.id) ? sel.delete(d.id) : sel.add(d.id);
+      d.el.classList.toggle('sel', sel.has(d.id));
+      hand.querySelectorAll('.card.hint').forEach(x => x.classList.remove('hint'));
+      updatePreview();
+    };
+    hand.addEventListener('pointerup', end);
+    hand.addEventListener('pointercancel', end);
+    window.addEventListener('resize', () => layoutHand(false));
+  }
+
+  const selectedCards = () => g.hands[shown].filter(c => sel.has(c.id));
+
+  function updatePreview() {
+    const p = $('#preview');
+    if (!p) return;
+    const cs = selectedCards();
+    p.className = '';
+    const playBtn = $('#btnPlay');
+    if (!cs.length) { p.textContent = ''; if (playBtn) playBtn.disabled = true; return; }
+    const combo = Engine.classify(cs);
+    let ok = !!combo;
+    if (!combo) { p.textContent = 'Not a valid hand'; p.className = 'bad'; }
+    else if (g.phase === 'play' && g.target && !Engine.beats(combo, g.target)) { ok = false; p.textContent = `${Engine.describe(combo)} ✗`; p.className = 'bad'; }
+    else { p.textContent = `${Engine.describe(combo)} ✓`; p.className = 'ok'; }
+    if (playBtn) playBtn.disabled = !(ok && g.phase === 'play' && g.turn === shown);
+  }
+
+  function setControls(btns) {
+    const c = $('#controls'); c.innerHTML = '';
+    c.append(...btns);
+    if ($('#app').classList.contains('landscape')) pointArrow(); // buttons change the room the arrow has
+  }
+
+  /* ---------- Game flow ---------- */
+  async function start() {
+    epoch++;
+    const ep = epoch;
+    if (!seating) newSeating();
+    const dl = deal; deal = null; // a saved deal is played once; Next game deals fresh cards
+    { const all = Bots.list(); table = seating.map(i => all[i]); }
+    if (dl) { // the bots that played this deal sit where they sat, if they still have those names
+      const all = Bots.list(), used = new Set();
+      const by = dl.rec.names.slice(1).map(n => { const i = all.findIndex((b, j) => !used.has(j) && b.name === n); if (i >= 0) used.add(i); return i; });
+      table = by.map(i => all[i >= 0 ? i : (() => { const j = all.findIndex((b, k) => !used.has(k)); used.add(j); return j; })()]);
+    }
+    build();
+    $('#play').classList.remove('hidden');
+    sizeHand(); // full-hand height from the start, so seats never shift when the cards arrive
+    const meta = Store.get('botMeta', { dir: 1, firstBidder: 0, gameNo: 1 });
+    gameNo = meta.gameNo;
+    g = Game.create({ dir: meta.dir, firstBidder: meta.firstBidder });
+    if (dl) { // Developer options → play a saved deal: same cards, first bidder and direction
+      const r = dl.rec;
+      g = Game.create({ dir: r.dir, firstBidder: r.firstBidder });
+      g.hands = r.hands.map(hd => Engine.sortCards(hd.map(c => ({ ...c }))));
+      g.initialHands = g.hands.map(hd => hd.slice());
+      g.kitty = r.kitty.map(c => ({ ...c })); g.dealOrder = null;
+      g.practice = { from: r.gameNo, keepBids: dl.keepBids, rec: r };
+      if (dl.keepBids) { g.scriptBids = r.bids.map(b => ({ ...b })); g.scriptK = r.k; }
+    }
+    sel = new Set(); custom = []; pending = new Set();
+    shown = 0; undoStack = []; devLog = []; liveDealt = false; lastScore = null;
+    setTitle(); updateSeats(); setCenter(null);
+    for (let s = 0; s < 6; s++) { const c = $('#cnt' + s); if (c) c.textContent = s ? '0' : ''; }
+    setControls([]);
+    await shuffleAnimation(ep);
+    if (!alive(ep)) return;
+    await dealAnimation(ep);
+    if (!alive(ep)) return;
+    liveDealt = true;
+    renderHand(true);
+    updateSeats();
+    devRefresh();
+    await wait(400);
+    await biddingLoop(ep);
+  }
+
+  async function shuffleAnimation(ep) {
+    const cc = $('#centerCards');
+    const stack = h('div', { style: 'position:relative;width:42px;height:60px' });
+    const halves = [0, 1].map(k => { const e = cardEl({ p: 3 }, 'md', true); e.style.position = 'absolute'; stack.append(e); return e; });
+    cc.append(stack);
+    $('#centerLabel').textContent = 'Shuffling…';
+    Sfx.shuffle();
+    for (let r = 0; r < 2; r++) {
+      const a = [{ transform: 'translateX(0)' }, { transform: 'translateX(-30px) rotate(-8deg)' }, { transform: 'translateX(0)' }];
+      const b = [{ transform: 'translateX(0)' }, { transform: 'translateX(30px) rotate(8deg)' }, { transform: 'translateX(0)' }];
+      halves[0].animate(a, { duration: 380, easing: 'ease-in-out' });
+      await new Promise(res => (halves[1].animate(b, { duration: 380, easing: 'ease-in-out' }).onfinish = res));
+      if (!alive(ep)) return;
+    }
+    await wait(120);
+    cc.innerHTML = ''; $('#centerLabel').textContent = '';
+  }
+
+  function toggleMute() {
+    Sfx.setMuted(!Sfx.muted());
+    const b = $('#muteBtn'); if (b) b.textContent = Sfx.muted() ? '🔇' : '🔊';
+    toast(Sfx.muted() ? 'Sound off' : 'Sound on');
+  }
+
+  function announce(s) {
+    const n = g.hands[s].length;
+    Sfx.announce(n);
+    toast(`📢 ${s === 0 ? 'You announce' : names()[s] + ' announces'}: ${n} card${n > 1 ? 's' : ''} left!`, 2000);
+    const el = s === 0 ? $('#meWho') : $('#seat' + s + ' .count');
+    el && el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 450, iterations: 2 });
+  }
+
+  // The hand area always has room for a full hand (its height depends only on screen width).
+  function sizeHand() { const hand = $('#hand'); if (hand) hand.style.height = slots(23, hand.clientWidth || 360).height + 'px'; }
+  async function dealAnimation(ep) {
+    sizeHand();
+    const from = centerRect();
+    const counts = [0, 0, 0, 0, 0, 0];
+    const ps = [];
+    const per = Store.get('speed', 'normal') === 'fast' ? 6 : 13;
+    for (let i = 0; i < 102; i++) {
+      const s = (g.firstBidder + i) % 6;
+      setTimeout(() => { if (alive(ep)) Sfx.deal(); }, i * per);
+      ps.push(fly({ p: 3 }, from, seatRect(s), { faceDown: true, size: 'sm', dur: 300, delay: i * per, rotate: (i % 7) * 25 }).then(() => {
+        counts[s]++;
+        const c = $('#cnt' + s);
+        if (c && s) c.textContent = counts[s];
+      }));
+    }
+    await Promise.all(ps);
+  }
+
+  async function biddingLoop(ep) {
+    while (g.phase === 'bidding') {
+      if (!alive(ep)) return;
+      updateSeats();
+      const s = g.turn;
+      let amount;
+      const scripted = g.scriptBids && g.scriptBids.length ? g.scriptBids.shift() : null;
+      if (scripted) { await wait(delay()); amount = scripted.amount; } // a saved deal, keeping its bids
+      else if (s === 0) amount = await humanBid();
+      else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
+      if (!alive(ep)) return;
+      if (s !== 0) {
+        devNote(s, `${amount ? 'bids ' + amount : 'passes'}${scripted ? ' (as in the saved game)' : ''} · ${AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount)}${botStyle(s)}`, true);
+      }
+      Game.placeBid(g, s, amount);
+      bubble(s, amount ? `Bid ${amount}` : 'Pass', amount ? 'bid' : 'pass');
+      setTitle();
+    }
+    updateSeats();
+    if (g.autoWin) {
+      Sfx.ding();
+      toast(`Everyone passed: ${names()[g.bidder]} takes it at 2 — automatic win for ${names()[g.bidder]} & ${names()[g.partner]}`, 2800);
+      await wait(1800);
+      if (!alive(ep)) return;
+      clearBubbles(); $('#bidLog').innerHTML = '';
+      await gameOver(ep);
+      return;
+    }
+    if (g.phase === 'thrown') {
+      setControls([]);
+      $('#centerLabel').textContent = 'No one bid 3 — hand thrown in';
+      toast('No bids. Dealing the next game…', 2200);
+      await wait(2400);
+      if (!alive(ep)) return;
+      advanceMeta(); start();
+      return;
+    }
+    const nm = names();
+    Sfx.ding();
+    toast(`${nm[g.bidder]} wins the bid at ${g.highBid}. Landlords: ${nm[g.bidder]} & ${nm[g.partner]}`, 2600);
+    await wait(1200);
+    clearBubbles(); $('#bidLog').innerHTML = '';
+    await kittyPhase(ep);
+  }
+
+  function bidChips() {
+    const nm = names();
+    return g.bids.map(b => h('span', { class: 'bl ' + (b.amount ? 'b' : 'p') }, `${nm[b.seat]} ${b.amount ? b.amount : 'pass'}`));
+  }
+  function renderBidLog() { const el = $('#bidLog'); if (el) { el.innerHTML = ''; el.append(...bidChips().slice(-8)); } }
+
+  // Bid buttons live in the control row above your cards, so the table (and everyone's bids) stays visible.
+  function humanBid() {
+    return new Promise(res => {
+      const adv = AI.bidAdvice(g.hands[0]);
+      const done = v => { setControls([]); $('#myHint').textContent = ''; res(v); };
+      const btns = [h('button', { class: 'btn bidbtn', onclick: () => done(0) }, 'Pass')];
+      for (let b = 3; b <= 7; b++) btns.push(h('button', { class: 'btn bidbtn ' + (hintsOn() && b === adv.maxBid && b > g.highBid ? 'gold' : ''), disabled: b <= g.highBid, onclick: () => done(b) }, String(b)));
+      setControls(btns);
+      const dflt = g.highBid ? '' : ` · all pass → ${g.firstBidder === 0 ? 'you win' : names()[g.firstBidder] + ' wins'} at 2`;
+      bubble(0, null); // my old bid chip would sit on top of the hint
+      $('#myHint').textContent = hintsOn() ? (adv.maxBid ? (adv.maxBid > g.highBid ? `Hint: up to ${adv.maxBid}` : `Hint: worth ${adv.maxBid}, pass`) : 'Hint: weak hand, pass') + dflt : dflt.replace(' · ', '');
+    });
+  }
+
+  async function kittyPhase(ep) {
+    const nm = names();
+    const row = h('div', { class: 'kittyrow' });
+    const panel = h('div', { class: 'panel' }, h('h3', {}, 'The middle cards'), h('p', { id: 'kTxt' }, `${nm[g.bidder]} chooses how many to take; the rest go to ${nm[g.partner]}.`), row);
+    $('#table').append(panel);
+    let els = g.kitty.map(c => { const e = cardEl(c, 'md', true); row.append(e); return e; });
+    els.forEach((e, i) => e.animate([{ transform: 'translateY(-30px) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: i * 70, fill: 'backwards' }));
+    await wait(700);
+    if (!alive(ep)) return;
+    let k;
+    if (g.scriptK != null) { // a saved deal, keeping its bids: the same split of the middle cards
+      await wait(delay() + 300);
+      k = g.scriptK;
+      els.forEach((e, i) => e.classList.toggle('sel', i < k));
+      $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k} (as in the saved game).`;
+      await wait(1100);
+    }
+    else if (g.bidder === 0) {
+      // I choose exactly which cards to take; put them first so the rest of the game (and replays) sees take = first k.
+      const idx = await humanKitty(panel, els);
+      k = idx.length;
+      const order = idx.concat([0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i)));
+      g.kitty = order.map(i => g.kitty[i]);
+      els = order.map(i => els[i]);
+    }
+    else {
+      await wait(delay() + 300);
+      k = AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder));
+      devNote(g.bidder, `${AI.kittyWhy(g.hands[g.bidder], profileOf(g.bidder), k)}; ${nm[g.partner]} gets ${6 - k}`, true);
+      els.forEach((e, i) => e.classList.toggle('sel', i < k));
+      $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
+      await wait(1100);
+    }
+    if (!alive(ep)) return;
+    const toOf = i => (i < k ? g.bidder : g.partner);
+    // Cards for the other players fly off face down.
+    await Promise.all(els.map((e, i) => i).filter(i => toOf(i) !== 0).map((i, j) => {
+      const e = els[i], r = e.getBoundingClientRect();
+      e.style.visibility = 'hidden';
+      return fly(g.kitty[i], r, seatRect(toOf(i)), { size: 'md', faceDown: true, dur: 450, delay: j * 80 });
+    }));
+    if (!alive(ep)) return;
+    const gotMine = g.bidder === 0 ? g.kitty.slice(0, k).map(c => c.id) : g.partner === 0 ? g.kitty.slice(k).map(c => c.id) : [];
+    Game.applyKitty(g, k);
+    sel = new Set();
+    if (gotMine.length) {
+      // Mine stay face down in the middle until I pick them up.
+      pending = new Set(gotMine);
+      renderHand();
+      await humanPickup(panel, els.map((e, i) => ({ e, i })).filter(x => toOf(x.i) === 0), ep);
+      pending = new Set();
+      if (!alive(ep)) return;
+    }
+    panel.remove();
+    renderHand(false, gotMine);
+    if (gotMine.length) toast(`You picked up ${g.kitty.filter(c => gotMine.includes(c.id)).map(c => L[c.p]).join(' ')}`, 2600);
+    updateSeats(); setTitle();
+    await playLoop(ep);
+  }
+
+  // Tap a middle card to pick it up, or pick up all the rest at once.
+  function humanPickup(panel, items, ep) {
+    return new Promise(res => {
+      panel.querySelectorAll('.bidrow, .advice').forEach(x => x.remove());
+      const txt = $('#kTxt');
+      let left = items.length, queue = Promise.resolve();
+      const allBtn = h('button', { class: 'btn gold' }, '');
+      const upd = () => {
+        txt.textContent = left ? 'Your cards: tap one to pick it up, or pick up the rest at once.' : 'Got them!';
+        allBtn.textContent = `Pick up all (${left})`;
+        allBtn.disabled = !left;
+      };
+      const take = x => {
+        if (x.done) return;
+        x.done = true; left--; upd();
+        x.e.classList.remove('sel'); x.e.style.cursor = ''; x.e.onclick = null;
+        queue = queue.then(async () => {
+          if (!alive(ep)) return;
+          const c = g.kitty[x.i];
+          // Turn it face up in the middle for a moment, then fly it down to my hand.
+          const up = cardEl(c, 'md'); x.e.replaceWith(up); x.e = up;
+          up.animate([{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: 120, easing: 'ease-out' });
+          await wait(320);
+          if (!alive(ep)) return;
+          const r = x.e.getBoundingClientRect();
+          x.e.style.visibility = 'hidden';
+          pending.delete(c.id);
+          if (custom.length) custom.push(c.id);
+          renderHand(false, [c.id]);
+          const el = $(`#hand > .card[data-id="${c.id}"]`);
+          if (!el) return;
+          const to = el.getBoundingClientRect();
+          el.style.visibility = 'hidden';
+          Sfx.deal();
+          await fly(c, r, to, { size: 'md', dur: 380 });
+          el.style.visibility = '';
+        });
+        if (!left) queue.then(() => setTimeout(res, 400));
+      };
+      items.forEach(x => {
+        x.e.style.cursor = 'pointer';
+        x.e.onclick = () => take(x);
+        x.e.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-6px)' }, { transform: 'translateY(0)' }], { duration: 500, iterations: 2 });
+      });
+      allBtn.onclick = () => items.forEach(take);
+      panel.append(h('div', { class: 'bidrow' }, allBtn));
+      upd();
+    });
+  }
+
+  function humanKitty(panel, els) {
+    return new Promise(res => {
+      const nm = names();
+      const sug = AI.kittyCount(g.hands[0]);
+      $('#kTxt').textContent = `The 6 cards are face down. Tap the ones you want (1–5), or use a quick pick. Your partner ${nm[g.partner]} gets the rest.`;
+      const picked = new Set();
+      const takeBtn = h('button', { class: 'btn gold', disabled: true }, '');
+      const refresh = () => {
+        els.forEach((e, i) => e.classList.toggle('sel', picked.has(i)));
+        const n = picked.size;
+        takeBtn.disabled = n < 1 || n > 5;
+        takeBtn.textContent = n < 1 ? 'Pick 1–5 cards' : n > 5 ? 'Max 5 cards' : `Take ${n} · partner gets ${6 - n}`;
+      };
+      els.forEach((e, i) => {
+        e.style.cursor = 'pointer';
+        e.onclick = () => { picked.has(i) ? picked.delete(i) : picked.add(i); Sfx.deal(); refresh(); };
+      });
+      const quick = [h('span', { class: 'sub', style: 'align-self:center' }, 'Quick:')];
+      for (let k = 1; k <= 5; k++) {
+        const b = h('button', { class: 'btn sm' + (hintsOn() && k === sug ? ' gold' : '') }, String(k));
+        b.onclick = () => { picked.clear(); for (let i = 0; i < k; i++) picked.add(i); refresh(); };
+        quick.push(b);
+      }
+      takeBtn.onclick = () => {
+        els.forEach(e => { e.onclick = null; e.style.cursor = ''; });
+        setTimeout(() => res([...picked].sort((a, b) => a - b)), 250);
+      };
+      refresh();
+      panel.append(h('div', { class: 'bidrow' }, ...quick), h('div', { class: 'bidrow', style: 'margin-top:8px' }, takeBtn), !hintsOn() ? '' : h('div', { class: 'advice' }, sug <= 2 ? `Hint: your hand is strong, so take ${sug} and let your partner have the rest.` : sug === 3 ? 'Hint: an even 3–3 split suits this hand.' : `Hint: your hand needs help, so take ${sug}.`));
+    });
+  }
+
+  async function playLoop(ep) {
+    while (g.phase === 'play') {
+      if (!alive(ep)) return;
+      updateSeats();
+      undoSnap();
+      const s = g.turn;
+      let res;
+      if (s === 0) res = await humanTurn(ep, 0);
+      else if (ctl.has(s) && Dev.use('devControl')) res = await humanTurn(ep, s); // you're playing this bot's hand
+      else {
+        await wait(delay());
+        if (!alive(ep)) return;
+        const r = AI.choosePlay(ctxFor(s));
+        devNote(s, botWhy(r));
+        const cards = r.play ? r.play.cards : null;
+        res = Game.play(g, s, cards);
+        if (!res.ok) res = Game.play(g, s, null); // safety
+        if (res.ok && res.combo) await animatePlay(s, res.combo);
+        else bubble(s, 'Pass', 'pass');
+      }
+      if (!alive(ep)) return;
+      updateSeats();
+      if (res.event === 'play' && g.hands[s].length <= 3) announce(s);
+      if (res.event === 'trickWon') {
+        await wait(Math.max(350, delay() * 0.7));
+        Sfx.trick();
+        const winner = res.seat;
+        const cc = $('#centerCards');
+        cc.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(.8)' }], { duration: 300, fill: 'forwards' });
+        await wait(300);
+        g.lastAction = {};
+        clearBubbles(); setCenter(null);
+        cc.getAnimations().forEach(a => a.cancel());
+        $('#centerLabel').textContent = `${names()[winner]} takes the trick and leads`;
+      }
+      if (res.event === 'over') { await wait(700); return gameOver(ep); }
+    }
+  }
+
+  function ctxFor(s) {
+    const counts = {}; for (let k = 0; k < 6; k++) counts[k] = g.hands[k].length;
+    const maxBid = {}; for (let k = 0; k < 6; k++) maxBid[k] = 0;
+    for (const b of g.bids) if (b.amount) maxBid[b.seat] = Math.max(maxBid[b.seat], b.amount);
+    const seen = [], history = [];
+    for (const e of g.played) { const ps = e.combo ? e.combo.cards.map(c => c.p) : null; if (ps) seen.push(...ps); history.push({ seat: e.seat, ps }); }
+    return { hand: g.hands[s], target: g.target, lastSeat: g.lastSeat, me: s, bidder: g.bidder, teamOf: x => Game.team(g, x), counts, order: Game.orderAfter(g, s), maxBid, seen, history, profile: profileOf(s), names: names() };
+  }
+
+  async function animatePlay(s, combo) {
+    const from = s === 0 ? null : seatRect(s);
+    // Lay the hand out invisibly where it will sit, so each card flies to its own spot (a pair arrives as two cards).
+    const cs = Engine.sortCards(combo.cards);
+    const ghost = $('#centerGhost');
+    ghost.replaceChildren(...cs.map(c => cardEl(c, 'md')));
+    const tos = [...ghost.children].map(e => e.getBoundingClientRect());
+    ghost.innerHTML = '';
+    const fromHand = s === shown; // your own cards, or a bot's you're playing for
+    const flights = cs.map((c, i) => {
+      const el = fromHand ? $(`#hand > .card[data-id="${c.id}"]`) : null;
+      const fr = el ? el.getBoundingClientRect() : from;
+      if (el) el.style.visibility = 'hidden';
+      return fly(c, fr, tos[i] || centerRect(), { size: 'md', dur: 360, delay: i * 30 });
+    });
+    await Promise.all(flights);
+    setCenter(combo, s);
+    if (s !== 0) comboBubble(s, combo);
+    if (fromHand) renderHand();
+    if (combo.type === 'bomb' || combo.type === 'jokerbomb') {
+      $('#table').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260, iterations: 2 });
+      toast(`💥 ${names()[s]} plays a ${Engine.describe(combo).toLowerCase()}!`);
+    }
+  }
+
+  function humanTurn(ep, seat = 0) {
+    if (seat !== 0) { // playing a bot's hand: its cards take over the hand area for this turn
+      shown = seat; sel = new Set(); renderHand(true);
+      $('#myHint').textContent = `🎮 Playing ${names()[seat]}'s hand`;
+      updateSeats();
+    }
+    const back = r => { if (seat !== 0) { shown = 0; sel = new Set(); $('#myHint').textContent = ''; if (alive(ep)) renderHand(); } return r; };
+    return new Promise(res0 => {
+      const res = r => res0(back(r));
+      const leading = !g.target;
+      const playBtn = h('button', { class: 'btn gold', id: 'btnPlay', disabled: true }, 'Play');
+      const cantPlay = !leading && !Engine.allPlays(g.hands[seat], g.target).length;
+      const passBtn = h('button', { class: 'btn' + (cantPlay ? ' gold' : ''), disabled: leading, 'aria-label': cantPlay ? 'Pass (no play possible)' : 'Pass' }, 'Pass');
+      const hintBtn = h('button', { class: 'btn' }, 'Hint');
+      hintCycle = { list: [], i: 0 };
+      playBtn.onclick = async () => {
+        const cs = selectedCards();
+        const r = Game.play(g, seat, cs);
+        if (!r.ok) { toast(r.err); return; }
+        setControls([]); sel = new Set();
+        if (seat !== 0) devNote(seat, `${playText(r.combo)} · played by you 🎮`);
+        await animatePlay(seat, r.combo);
+        res(r);
+      };
+      passBtn.onclick = () => {
+        const r = Game.play(g, seat, null);
+        if (!r.ok) { toast(r.err); return; }
+        setControls([]); sel = new Set(); renderHand(); bubble(seat, 'Pass', 'pass');
+        if (seat !== 0) devNote(seat, 'pass · played by you 🎮');
+        res(r);
+      };
+      hintBtn.onclick = () => {
+        if (!hintCycle.list.length) {
+          const r = AI.choosePlay(ctxFor(seat));
+          const others = Engine.allPlays(g.hands[seat], g.target).filter(c => !r.play || c.cards.map(x => x.id).join() !== r.play.cards.map(x => x.id).join())
+            .sort((a, b) => (Engine.isBomb(a) - Engine.isBomb(b)) || (a.key[0] - b.key[0]));
+          hintCycle.list = [{ play: r.play, why: r.why }, ...others.slice(0, 12).map(c => ({ play: c, why: 'Another option.' }))];
+          hintCycle.i = 0;
+        } else hintCycle.i = (hintCycle.i + 1) % hintCycle.list.length;
+        const hnt = hintCycle.list[hintCycle.i];
+        sel = new Set(hnt.play ? hnt.play.cards.map(c => c.id) : []);
+        renderHand();
+        toast((hnt.play ? `Suggest: ${Engine.describe(hnt.play)}. ` : 'Suggest: pass. ') + hnt.why + (hintCycle.list.length > 1 ? ' (tap Hint again for more)' : ''), 3200);
+      };
+      if (!hintsOn() && seat === 0) { hintBtn.style.visibility = 'hidden'; hintBtn.onclick = null; } // keep Pass and Play in their usual spots
+      if (seat !== 0) hintBtn.textContent = 'Bot\'s pick'; // what this bot would play
+      setControls([passBtn, hintBtn, playBtn]);
+      if (leading) $('#centerLabel').textContent = seat === 0 ? 'Your lead: play any hand' : `${names()[seat]}'s lead (🎮 you): play any hand`;
+      updatePreview();
+    });
+  }
+
+  // Running totals are kept per player (by name; you are '@me'), so they follow a bot to whichever seat it draws.
+  const scoreKey = (nm, s) => (s === 0 ? '@me' : 'bot:' + nm[s]);
+  function scoreMap() {
+    let t = Store.get('botScores', {});
+    if (Array.isArray(t)) { // older versions kept totals by seat
+      const old = ['@me', 'bot:Mei', 'bot:Raj', 'bot:Tom', 'bot:Ana', 'bot:Kai'], m = {};
+      t.forEach((v, i) => { m[old[i]] = v; }); t = m; Store.set('botScores', t);
+    }
+    return t;
+  }
+  function seatTotals(nm) { const t = scoreMap(); return nm.map((n, s) => t[scoreKey(nm, s)] || 0); }
+  async function gameOver(ep) {
+    const nm = names();
+    lastScore = null;
+    if (!g.practice) { // a saved deal played again (developer options) doesn't count towards the scores
+      const map = scoreMap(), add = {};
+      for (let s = 0; s < 6; s++) { map[scoreKey(nm, s)] = (map[scoreKey(nm, s)] || 0) + g.scores[s]; add[scoreKey(nm, s)] = g.scores[s]; }
+      Store.set('botScores', map);
+      // round-by-round log for the scores grid (last 60 rounds)
+      const rounds = Store.get('botRounds', []), sc = {};
+      for (let s = 0; s < 6; s++) sc[scoreKey(nm, s)] = g.scores[s];
+      rounds.push({ sc, big: g.bidder != null ? scoreKey(nm, g.bidder) : null, small: g.partner != null ? scoreKey(nm, g.partner) : null, bid: g.highBid || 2, me: nm[0] });
+      Store.set('botRounds', rounds.slice(-60));
+      lastScore = { add, meta: Store.get('botMeta', { dir: 1, firstBidder: 0, gameNo: 1 }) };
+    }
+    const totals = seatTotals(nm);
+    const rec = History.save(g, nm, gameNo);
+    if (!g.practice) advanceMeta();
+    const lWin = Game.team(g, g.winner) === 'L';
+    const iWon = g.scores[0] > 0;
+    if (iWon) { confetti(); Sfx.win(); } else Sfx.lose();
+    const rows = [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'resrow' },
+      h('div', { class: 'reshead' },
+        h('b', {}, nm[s]), h('span', { class: 'sub' }, Game.team(g, s) === 'L' ? (s === g.bidder ? ' 👑 L' : ' L') : ''),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'n ' + (g.scores[s] > 0 ? 'pos' : 'neg') }, (g.scores[s] > 0 ? '+' : '') + g.scores[s]),
+        h('span', { class: 'sub tot' }, 'total ' + totals[s])),
+      h('div', { class: 'reshand' }, g.hands[s].length ? Engine.sortCards(g.hands[s]).map(c => cardEl(c, 'sm')) : h('span', { class: 'out' }, 'Out! 🎉'))));
+    function showResults() {
+    const m = modal([
+      h('div', { class: 'result-title' }, lWin ? '👑 Landlords win!' : '🏠 Tenants win!'),
+      h('div', { class: 'result-sub' }, `${g.autoWin ? `Everyone passed · ${nm[g.bidder]} wins automatically at 2` : `${nm[g.winner]} went out first · bid ${g.highBid}`} · ${iWon ? 'you win' : 'you lose'} ${Math.abs(g.scores[0])}${g.practice ? ` · deal of game ${g.practice.from}, not counted` : ''}`),
+      h('div', { class: 'resrows' }, rows),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', onclick: () => { m.close(); App.home(); } }, 'Home'),
+        h('button', { class: 'btn', onclick: () => Replay.open(rec, { from: 'game', results: showResults, closeResults: () => m.close(), saved: { g, table, gameNo } }) }, '▶ Replay'),
+        Dev.use('devUndo') && !g.autoWin && undoStack.length ? h('button', { class: 'btn', onclick: undoTrick }, '↶ Undo') : null,
+        nextBtn(() => m.close()))], { center: true, sticky: true });
+    // Fallback under the results box, in case it ever gets closed some other way.
+    setControls([h('button', { class: 'btn', onclick: () => { m.close(); App.home(); } }, 'Home'), nextBtn(() => m.close())]);
+    }
+    showResults();
+  }
+
+  // After a normal game: deal the next one. After a practice deal (developer options): play the same deal
+  // again, since a "next game" there would leave practice and start a new, counted game.
+  function nextBtn(close) {
+    if (!g.practice) return h('button', { class: 'btn gold', onclick: () => { close(); start(); } }, 'Next game');
+    const pr = g.practice;
+    return h('button', { class: 'btn gold', onclick: () => { close(); playDeal(pr.rec, pr.keepBids); } }, '↻ Same deal');
+  }
+  function advanceMeta() {
+    const meta = Store.get('botMeta', { dir: 1, firstBidder: 0, gameNo: 1 });
+    Store.set('botMeta', { dir: -meta.dir, firstBidder: (meta.firstBidder + 1) % 6, gameNo: meta.gameNo + 1 });
+  }
+
+  function trackerModal() {
+    if (!g) return;
+    const cm = Engine.countMap(g.hands[0]);
+    const played = {};
+    for (const e of g.played) if (e.combo) for (const c of e.combo.cards) played[c.p] = (played[c.p] || 0) + 1;
+    const grid = h('div', { class: 'tgrid' }, Engine.ALL_POWERS.map(p => {
+      const out = Engine.COPIES(p) - (cm[p] || 0) - (played[p] || 0);
+      return h('div', { class: 'tcell' + (out === 0 ? ' zero' : '') + (p >= 15 && out > 0 ? ' hot' : '') }, h('b', {}, L[p]), h('span', {}, `${out} out`));
+    }));
+    const nm = names();
+    modal([h('h2', {}, 'Card tracker'), h('p', { class: 'sub' }, 'Cards not in your hand and not yet played.'), grid,
+      h('h2', { style: 'margin-top:14px' }, 'Cards left'),
+      h('div', { class: 'seatlist' }, [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'seatchip' + (g.turn === s ? ' turn' : '') }, nm[s], h('small', {}, `${g.hands[s].length} cards ${Game.team(g, s) ? '· ' + (Game.team(g, s) === 'L' ? 'Landlord' : 'Tenant') : ''}`))))]);
+  }
+
+  function scoresModal() {
+    const nm = names();
+    const totals = seatTotals(nm);
+    // Grid: a row per player, a column per round (landlords highlighted), total at the end of each row.
+    const rounds = Store.get('botRounds', []), map = scoreMap();
+    const keys = nm.map((n, s) => scoreKey(nm, s));
+    for (const r of rounds) for (const k of Object.keys(r.sc)) if (!keys.includes(k)) keys.push(k);
+    const label = k => (k === '@me' ? nm[0] : k.slice(4));
+    const cls = v => 'n ' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+    // A row per round (grows downward), a column per player; landlords highlighted; totals in the last row.
+    const head = h('tr', {}, h('th', { class: 'pl' }, '#'), ...keys.map(k => h('th', {}, label(k))));
+    const rows = rounds.map((r, i) => h('tr', {}, h('td', { class: 'pl' }, `R${i + 1}`, h('small', {}, `bid ${r.bid}`)),
+      ...keys.map(k => {
+        const v = r.sc[k], role = r.big === k ? 'big' : r.small === k ? 'small' : '';
+        return h('td', { class: cls(v || 0) + ' ' + role, title: role === 'big' ? 'Landlord (won the bid)' : role === 'small' ? 'Small landlord' : '' },
+          v == null ? '–' : (v > 0 ? '+' : '') + v, role ? h('i', {}, role === 'big' ? '👑' : '◆') : null);
+      })));
+    const foot = h('tr', { class: 'tot' }, h('td', { class: 'pl' }, 'Total'), ...keys.map(k => h('td', { class: cls(map[k] || 0) }, String(map[k] || 0))));
+    const grid = h('div', { class: 'sgrid' }, h('table', {}, head, ...rows, foot));
+    requestAnimationFrame(() => { grid.scrollTop = grid.scrollHeight; }); // latest rounds in view
+    const m = modal([h('h2', {}, 'Scores vs bots'),
+      rounds.length ? grid : h('table', { class: 'scores' }, nm.map((n, s) => h('tr', {}, h('td', {}, n), h('td', { class: cls(totals[s]) }, String(totals[s]))))),
+      h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, rounds.length ? '👑 Landlord (won the bid) · ◆ Small landlord · gold cells are the landlords' : 'Round-by-round scores start from your next finished game.'),
+      h('div', { class: 'actions' }, h('button', {
+        class: 'btn red', onclick: async () => {
+          if (await confirm('Reset scores?', 'This clears all bot-game scores. It can\'t be undone.', 'Reset')) { Store.set('botScores', {}); Store.set('botRounds', []); Store.set('botMeta', { dir: 1, firstBidder: 0, gameNo: 1 }); m.close(); toast('Scores reset'); }
+        }
+      }, 'Reset scores'))]);
+  }
+
+  async function leave() {
+    if (g && (g.phase === 'play' || g.phase === 'kitty' || g.phase === 'bidding')) {
+      if (!(await confirm('Leave this game?', 'The current hand will be abandoned. Scores from finished games are kept.', 'Leave'))) return;
+    }
+    stop(); App.home();
+  }
+
+  function stop() { epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); }
+
+  /* ---------- Full replay lives in js/replay-table.js ----------
+     It shares PlayMode's private state through this bridge: each name reads (and, for variables, writes)
+     the real variable here, so the replay code is unchanged. Add a name here if replay-table.js needs a new one. */
+  const _t = Object.create(null);
+  Object.defineProperties(_t, {
+    $: { get: () => $ },
+    alive: { get: () => alive },
+    animatePlay: { get: () => animatePlay },
+    announce: { get: () => announce },
+    botStyle: { get: () => botStyle },
+    botWhy: { get: () => botWhy },
+    bubble: { get: () => bubble },
+    build: { get: () => build },
+    cardEl: { get: () => cardEl },
+    clearBubbles: { get: () => clearBubbles },
+    comboBubble: { get: () => comboBubble },
+    confetti: { get: () => confetti },
+    ctxFor: { get: () => ctxFor },
+    custom: { get: () => custom, set: v => { custom = v; } },
+    deal: { get: () => deal, set: v => { deal = v; } },
+    dealAnimation: { get: () => dealAnimation },
+    delay: { get: () => delay },
+    epoch: { get: () => epoch, set: v => { epoch = v; } },
+    fly: { get: () => fly },
+    g: { get: () => g, set: v => { g = v; } },
+    gameNo: { get: () => gameNo, set: v => { gameNo = v; } },
+    h: { get: () => h },
+    miniHands: { get: () => miniHands },
+    nameOverride: { get: () => nameOverride, set: v => { nameOverride = v; } },
+    names: { get: () => names },
+    pending: { get: () => pending, set: v => { pending = v; } },
+    profileOf: { get: () => profileOf },
+    renderHand: { get: () => renderHand },
+    rp: { get: () => rp, set: v => { rp = v; } },
+    rw: { get: () => rw },
+    seatRect: { get: () => seatRect },
+    sel: { get: () => sel, set: v => { sel = v; } },
+    setCenter: { get: () => setCenter },
+    setControls: { get: () => setControls },
+    setTitle: { get: () => setTitle },
+    showWhy: { get: () => showWhy },
+    shuffleAnimation: { get: () => shuffleAnimation },
+    sizeHand: { get: () => sizeHand },
+    start: { get: () => start },
+    table: { get: () => table, set: v => { table = v; } },
+    toast: { get: () => toast },
+    updateSeats: { get: () => updateSeats },
+    wait: { get: () => wait }
+  });
+  const { replay, afterReplay, rpAllNotes, rpEnd, rpExit, rpPause, rpToSummary, rpToggleHands } = PlayReplay(_t);
+
+  // Developer options → play a saved deal live against the current bots.
+  function playDeal(rec, keepBids) {
+    stop();
+    document.querySelectorAll('.modal-bg').forEach(e => e.remove());
+    $('#home').classList.add('hidden'); $('#helper').classList.add('hidden'); Replay.close();
+    deal = { rec, keepBids };
+    start();
+  }
+  return { start: startSession, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
+})();
+
