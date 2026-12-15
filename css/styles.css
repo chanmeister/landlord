@@ -73,7 +73,7 @@ body.replaying.bidphase{--felt1:#47408f;--felt2:#1f1a48}
 .sgrid th{position:sticky;top:0;background:#123b26;z-index:1;font-weight:700}.sgrid small{display:block;font-weight:400;opacity:.6;font-size:10px}
 .sgrid .pl{position:sticky;left:0;background:#123b26;text-align:left;z-index:2;font-weight:700}
 .sgrid th.pl{z-index:3}
-@media (max-width:520px){.sgrid table{font-size:12px;width:100%;table-layout:fixed}.sgrid th,.sgrid td{padding:4px 2px}.sgrid th{overflow:hidden;text-overflow:ellipsis}.sgrid .pl{width:40px;padding-left:5px}.sgrid td i{display:block;margin:0;line-height:1}.sgrid small{font-size:9px}}
+@media (max-width:520px){.sgrid table{font-size:12px;width:100%;table-layout:fixed}.sgrid th,.sgrid td{padding:4px 2px}.sgrid th{font-size:10px;letter-spacing:-.2px;padding:4px 1px;overflow:hidden;text-overflow:ellipsis}.sgrid .pl{width:40px;padding-left:5px}.sgrid td i{display:block;margin:0;line-height:1}.sgrid small{font-size:9px}}
 .sgrid tr.tot td{position:sticky;bottom:0;background:#0d2c1c;font-weight:800;z-index:1;border-top:2px solid rgba(230,184,74,.5)}.sgrid tr.tot td.pl{z-index:3}
 .sgrid td.big{background:rgba(230,184,74,.32)}.sgrid td.small{background:rgba(230,184,74,.16)}
 .sgrid td i{font-style:normal;font-size:10px;margin-left:3px}

@@ -2,13 +2,14 @@
 const PlayMode = (() => {
   const { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, L, localRect } = UI;
   let table = null; // bots for this game: names and personalities are fixed when a game starts
-  let seating = null; // which bot sits in which seat: drawn at random each time you start playing vs bots
+  let seating = null; // which bot sits in which seat: 5 of the bots drawn at random, in random seats, for every new game
   function newSeating() {
-    seating = [0, 1, 2, 3, 4];
-    for (let i = 4; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [seating[i], seating[j]] = [seating[j], seating[i]]; }
+    const all = Bots.list().map((b, i) => i);
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    seating = all.slice(0, 5);
   }
   function startSession() { newSeating(); ctl.clear(); start(); }
-  const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93'];
+  const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0']; // seats 0–5; the last two only colour bots 6–7 in the Bots menu
   const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
   let rp = null, nameOverride = null; // full replay on the real table (see "Full replay" below)
@@ -504,8 +505,8 @@ const PlayMode = (() => {
   async function start() {
     epoch++;
     const ep = epoch;
-    if (!seating) newSeating();
-    const dl = deal; deal = null; // a saved deal is played once; Next game deals fresh cards
+    const dl = deal;
+    if (!seating || !dl) newSeating(); // a fresh draw of bots every game (a saved deal reseats its own bots below) deal = null; // a saved deal is played once; Next game deals fresh cards
     { const all = Bots.list(); table = seating.map(i => all[i]); }
     if (dl) { // the bots that played this deal sit where they sat, if they still have those names
       const all = Bots.list(), used = new Set();
@@ -1014,7 +1015,9 @@ const PlayMode = (() => {
     const totals = seatTotals(nm);
     // Grid: a row per player, a column per round (landlords highlighted), total at the end of each row.
     const rounds = Store.get('botRounds', []), map = scoreMap();
-    const keys = nm.map((n, s) => scoreKey(nm, s));
+    // Columns in a fixed order (you, then the bots as listed in Bots), so they don't shuffle as seats are redrawn.
+    const keys = ['@me', ...Bots.list().map(b => 'bot:' + b.name)];
+    for (const k of nm.map((n, s) => scoreKey(nm, s))) if (!keys.includes(k)) keys.push(k);
     for (const r of rounds) for (const k of Object.keys(r.sc)) if (!keys.includes(k)) keys.push(k);
     const label = k => (k === '@me' ? nm[0] : k.slice(4));
     const cls = v => 'n ' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '');

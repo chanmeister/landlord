@@ -1,7 +1,7 @@
 /* ===== Bots: names and personalities (stored settings only; the AI reads a profile, the UI edits them) ===== */
 const Bots = (() => {
-  // Vincent's table. level 0 (very cautious) .. 5 (normal) .. 10 (very aggressive)
-  const DEFAULTS = [['May', 'defender', 1], ['Jono', 'racer', 9], ['Chucky', 'racer', 10], ['Maz', 'balanced', 7], ['Brenda', 'defender', 1]]
+  // Vincent's table: 7 bots, 5 of them drawn at random for each game. level 0 (very cautious) .. 5 (normal) .. 10 (very aggressive)
+  const DEFAULTS = [['May', 'defender', 1], ['Jono', 'racer', 9], ['Chucky', 'racer', 10], ['Maz', 'balanced', 7], ['Brenda', 'defender', 1], ['Mandy', 'defender', 1], ['Nick', 'balanced', 5]]
     .map(([name, style, level]) => ({ name, style, level }));
   const STYLES = [['balanced', 'Balanced'], ['defender', 'Defender'], ['racer', 'Racer']];
   function list() {

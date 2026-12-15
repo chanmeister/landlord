@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.79';
+const APP_VERSION = '1.80';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -106,7 +106,7 @@ const App = (() => {
         h('div', { class: 'botrow' },
           h('div', { class: 'avatar sm', style: `background:${PlayMode.COLORS[i + 1]}` }, (b.name[0] || '?').toUpperCase()),
           h('input', { class: 'txt', value: b.name, maxlength: 12, 'aria-label': `Bot ${i + 1} name`,
-            oninput: e => { b.name = e.target.value; Bots.save(bots); }, onblur: () => { bots.splice(0, 5, ...Bots.list()); render(); } })),
+            oninput: e => { b.name = e.target.value; Bots.save(bots); }, onblur: () => { bots.splice(0, bots.length, ...Bots.list()); render(); } })),
         seg,
         h('p', { class: 'sub botsub' }, Bots.styleHelp[b.style]),
         h('div', { class: 'botrow' }, h('span', { class: 'sub' }, 'Cautious'), slider, h('span', { class: 'sub' }, 'Aggressive')),
@@ -115,11 +115,11 @@ const App = (() => {
     render();
     let m;
     m = UI.modal([h('h2', {}, '🤖 Bots'), body,
-      h('p', { class: 'sub', style: 'margin:10px 0 0' }, 'Changes apply from the next game. Bots take random seats each time you start playing.'),
+      h('p', { class: 'sub', style: 'margin:10px 0 0' }, 'Changes apply from the next game. Each game, 5 of the 7 bots are drawn at random and take random seats. Scores carry on for everyone, whether they sat in or not.'),
       h('div', { class: 'actions' },
         h('button', { class: 'btn ghost', onclick: async () => {
           if (!await UI.confirm('Reset bots?', 'Puts every bot back to its original name, play style and level.', 'Reset')) return;
-          Bots.reset(); bots.splice(0, 5, ...Bots.list()); render();
+          Bots.reset(); bots.splice(0, bots.length, ...Bots.list()); render();
         } }, 'Reset'),
         h('button', { class: 'btn gold', onclick: () => m.close() }, 'Done'))]);
   }
