@@ -94,6 +94,14 @@ Anomalies: none except teammate bombs, 151 in 10k games (6 went out on it). A 30
 with 1 card could go out: bomb to stop them" on a teammate's low single (open: cover with the top non-bomb single instead when
 it can't be beaten), or look-ahead ~100% wins. Run took ~35 min on 2 workers (5x1000 batches each, ~7 min per 1000 per core).
 
+## Next: shorter game codes (Vincent asked, part 20)
+Vincent's code is 759 chars (LL1: 1 byte per card id, seat byte on every play, pass = 2 bytes, names as text).
+Prototype (/tmp, not kept) measured ~230 chars with a bit-packed LL2-: deal as owner per card id (0-5 seat, 6 middle) packed
+base 7 (304 bits), passes 1 bit, a play = 1 bit + (count-1) in 5 bits + each card's index in the player's sorted current hand
+(apply the kitty split before the plays), seat implied by turn order, scores recomputed instead of stored, time in minutes.
+Further: names as a bot-list index when they match the defaults (~-40 chars), index bits sized to hand length -> ~160-190.
+Keep decoding LL1- for old codes; write LL2-. Check every play round-trips (sim codes + Vincent's) before release.
+
 ## Part 15 findings
 - Sim speed: ~80 ms/game with look-ahead off, ~290 ms with 24 look-ahead deals (2 cores). 100k games ≈ 65 min look-ahead off.
   `node tools/sim.js <games> <seed> <lookDeals> out.json`; it only writes at the end, so run batches of ~10k.
