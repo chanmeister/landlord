@@ -58,6 +58,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v1.83 (part 15): home has "Play vs bots" → 🎲 Random bots / 🤖 Choose bots (pick 5, saved as `chosenBots`, passed as `PlayMode.start({bots})`);
   Live game helper in a 🚧 Work in progress section below the settings (v1.84, both play buttons gold; v1.85 home ghost buttons less raised);
 - v1.86: gold glow (`.seat.lord`, filter drop-shadow so the turn pulse still shows) behind landlord bots' avatars; set where the role badge updates in play.js. buttons raised with a lip and press down, selected `.seg` options flat with a gold outline.
+- v1.87 (part 16): look-ahead only offers a bomb on a teammate's trick if `sureFinish` (ai.js): the bomb leaves one play,
+  or no bomb can be unseen and all but one remaining play are sure winners. 200-game sim: teammate bombs 28 → 3, all 3 fine
+  (two blocks of an opponent on 1 card, one bomb-then-out). Vincent's example: Chucky joker-bombed May's 7777 holding 22255 + a single.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
@@ -71,6 +74,6 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Without breaking a bomb: straight 68%, full house 76%. So with 2 decks a full house is commoner than a straight:
   by rarity the straight should beat the full house (app: straight < full house < four + one). Vincent to decide.
 
-## Next (part 16)
-Vincent's call on the 5-card ranking. Fix bombing a teammate (ai.js). Per-bot win rates: sim in ~10k batches if wanted.
+## Next (part 17)
+Vincent's call on the 5-card ranking (straight vs full house, still open). Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.

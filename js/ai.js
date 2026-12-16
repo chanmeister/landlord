@@ -327,6 +327,23 @@ const AI = (() => {
      choose the move that wins most often for the bot's team. Bots only use what they've seen. ---- */
   const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, when: 54 };
+  // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
+  // (the last one takes me out). Bombs left count as winners.
+  // If a bomb could still be out there, "sure winners" aren't sure: the bomb must leave just one play.
+  function sureFinish(rest) {
+    if (!rest.length) return true;
+    const pl = plan(rest);
+    if (pl.length === 1) return true;
+    if (unseenBomb()) return false;
+    return pl.filter(c => !E.isBomb(c) && !isWinner(c)).length <= 1;
+  }
+  function unseenBomb() {
+    if (!view) return true;
+    if ((view.u[16] || 0) + (view.u[17] || 0) >= 2) return true;
+    for (let p = 3; p <= 15; p++) if ((view.u[p] || 0) >= 4) return true;
+    return false;
+  }
+
   function lookAhead(ctx, base, scored, opts) {
     const counts = ctx.counts, me = ctx.me;
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -337,7 +354,12 @@ const AI = (() => {
     const add = c => { const k = c ? c.cards.map(x => x.id).sort().join() : 'pass'; if (!cand.some(x => x.k === k)) cand.push({ k, c }); };
     add(base.play);
     for (const x of (scored || []).filter(x => !E.isBomb(x.c)).slice(0, 4)) add(x.c);
-    for (const x of (scored || []).filter(x => E.isBomb(x.c)).slice(0, 2)) add(x.c);
+    // Bombing a teammate's trick (part 16): only with near-certainty of finishing. The bomb must take me out,
+    // or everything left must be sure winners apart from the last play (which goes out). Otherwise the
+    // landlords likely still hold bombs, and the teammate was winning anyway.
+    const mateHolds = ctx.target && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) === ctx.teamOf(me);
+    const bombOk = b => !mateHolds || sureFinish(removeCards(ctx.hand, b.cards));
+    for (const x of (scored || []).filter(x => E.isBomb(x.c) && bombOk(x.c)).slice(0, 2)) add(x.c);
     // A trick held by an opponent with 1 card left: beating it is the safe play (else they lead and go out).
     // Cautious and normal players always take it. An aggressive player sometimes gambles that a teammate
     // after them will cover it, and lets look-ahead weigh passing.
