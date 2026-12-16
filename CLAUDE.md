@@ -86,6 +86,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Headless code replay script pattern: see part 19 (fromCode sliced from history.js with Engine passed in, Game.create then set hands/kitty).
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
+## Part 20: 10k-game sim (v1.93, look-ahead 24 deals, 6 of 8 bots per game, seeds 101-105/201-205)
+Pts/game: Brenda +0.16, Nick +0.15, Mandy +0.14, Alice +0.13, Maz +0.07, May +0.02, Jono -0.11, Chucky -0.50.
+Bid win %: Mandy 99 (92 bids), Brenda 89 (132), May 86 (157), Nick 60 (811), Alice 55, Maz 54, Jono 50 (2317), Chucky 44 (3821).
+Landlords win 47.6% at bid 3, 51.1% at 4, 48.1% at 5, 56.9% at 6; 501 auto-wins at 2. Level 10 bidding every hand loses points.
+Anomalies: none except teammate bombs, 151 in 10k games (6 went out on it). A 300-game rerun logging `why`: mostly "opponent
+with 1 card could go out: bomb to stop them" on a teammate's low single (open: cover with the top non-bomb single instead when
+it can't be beaten), or look-ahead ~100% wins. Run took ~35 min on 2 workers (5x1000 batches each, ~7 min per 1000 per core).
+
 ## Part 15 findings
 - Sim speed: ~80 ms/game with look-ahead off, ~290 ms with 24 look-ahead deals (2 cores). 100k games ≈ 65 min look-ahead off.
   `node tools/sim.js <games> <seed> <lookDeals> out.json`; it only writes at the end, so run batches of ~10k.
@@ -110,7 +118,7 @@ Tried at 1280x720 with that code (Store.set('dev',true)+devRefresh, not the dial
 (it calls rpPause, then ▶ again), Options › Fast animations, the 🎮/👁/🔗 buttons, resizing the window while replaying.
 
 ## Next (part 17)
-Per-bot win rates: sim in ~10k batches if wanted.
+Per-bot win rates: done in part 20 (below).
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
 
 ## Part 17 bot findings (all fixed in v1.90; kept for the principle)
