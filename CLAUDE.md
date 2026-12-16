@@ -91,9 +91,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   player's current hand (ids ascending, kitty already split), sized to the hand. Vincent's code 759 -> 218 chars; 306 codes
   (300 sim + his) average 604 -> 182, all round-trip field for field. tools/sim.js now slices `toCode1` (still writes LL1-).
   Possible later: deal as a ranked permutation instead of base 7 (~-10 chars), not worth it yet.
+- v1.95 (part 22, bomb logic): blocking a nearly-out opponent (ai.js `finishChance(c,k)`, 0-1 chance a k-card player beats c
+  from unseen cards) picks: (1) a bomb that leaves plan length <= 1 (Vincent: bomb if it leaves one lead, then go out), else
+  (2) the cheapest non-bomb with risk <= `safeRisk` = 0.1 + 0.05*aggr (5% Rock .. 15% Maniac), else (3) lowest risk, bombs last.
+  Part 20b finding 1 fixed: Mandy now blocks with her 2 (1 joker unseen, ~4%) instead of 3333. 300-game sim (seed 7, look-ahead
+  off) old vs new: teammate bombs not going out 5 -> 2, no illegal/errors, landlords 47% -> 49% (noise). Test: /tmp/t/mandy.js
+  pattern (hand-built ctx). Findings 2-4 of part 20b still open. README.md rewritten for GitHub (part 22).
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; to fix in part 21)
+## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; 1 fixed in v1.95, 2-4 open)
 Position: Chucky (bidder, bid 5, took 5) 15 cards 44444 55 66 77 88 10 Q; Nick (partner) 1 card Q; May (tenant) 3 K; Mandy (tenant)
 3333 9 10 KK A 2; order May > Chucky > Mandy > Jono > Nick. 3 jokers and four 2s already played.
 May led single 3, Chucky passed, Mandy bombed 3333 ("opponent with 1 card could go out: bomb to stop them").

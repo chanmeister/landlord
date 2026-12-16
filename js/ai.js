@@ -553,6 +553,21 @@ const AI = (() => {
       for (let p = c.key[0] + 1; p <= 17; p++) if (unseen(p) >= k && !(k === 2 && p >= 16)) return true;
       return false;
     };
+    // Chance (0-1) that a player holding exactly k unseen cards can beat c with all of them (and so go out).
+    // E.g. my single 2 with one joker unseen in ~30 cards: ~3%, so the 2 very likely holds.
+    const unseenTotal = (() => { let t = 0; for (let p = 3; p <= 17; p++) t += unseen(p); return Math.max(1, t); })();
+    const ch2 = n => n * (n - 1) / 2;
+    const finishChance = (c, k) => {
+      if (!canFinishOver(c, k)) return 0;
+      let pr = 0;
+      if (k === 2 && !gamble) pr += ch2(unseen(E.BJ) + unseen(E.RJ)) / Math.max(1, ch2(unseenTotal)); // joker bomb
+      if (!E.isBomb(c) && c.n === k && ['single', 'pair'].includes(c.type))
+        for (let p = c.key[0] + 1; p <= 17; p++) {
+          if (k === 2 && p >= 16) continue;
+          pr += k === 1 ? unseen(p) / unseenTotal : ch2(unseen(p)) / Math.max(1, ch2(unseenTotal));
+        }
+      return Math.min(1, pr);
+    };
     // Racing read: a sliding score per player, never a flag. Nobody knows who is really racing, so every public
     // play nudges it. Overtaking a tenant teammate's trick raises it (less with a 2 or joker on a high card: that
     // may just be taking control so the teammate needn't lead into a landlord); leading low cards afterwards
@@ -791,14 +806,23 @@ const AI = (() => {
       if (mate != null) return { play: null, why: 'Aggressive gamble: an opponent is nearly out, but a teammate plays after you on this trick. Keep your cards and bet they cover it.' };
     }
     if (finishers.length || oppHolds) {
-      const risk = c => oppAfter.filter(s => ctx.counts[s] <= 2 && canFinishOver(c, ctx.counts[s])).length;
-      const opts = scored.map(x => ({ ...x, r: risk(x.c), b: E.isBomb(x.c) ? 1 : 0 }))
-        .sort((a, b) => a.r - b.r || a.b - b.b || (a.r === 0 ? a.cost - b.cost : b.c.key[0] - a.c.key[0]));
-      const pick = opts[0];
+      // Risk = chance a nearly-out opponent still finishes over my play. A bomb is worth more than any joker, never
+      // its face cards (3333 is not "four low 3s"): block with a non-bomb that very likely holds, and bomb only if
+      // none does. Exception (Vincent): bomb when it leaves just one lead, so I take the trick and go out.
+      const risk = c => oppAfter.filter(s => ctx.counts[s] <= 2).reduce((t, s) => t + finishChance(c, ctx.counts[s]), 0);
+      const safeRisk = 0.1 + 0.05 * aggr; // 5% (Rock) to 15% (Maniac)
+      const opts = scored.map(x => ({ ...x, r: risk(x.c), b: E.isBomb(x.c) ? 1 : 0 }));
+      const outBomb = opts.filter(o => o.b && o.r <= safeRisk && plan(removeCards(hand, o.c.cards)).length <= 1)
+        .sort((a, b) => a.r - b.r || a.cost - b.cost)[0];
+      const safeNb = opts.filter(o => !o.b && o.r <= safeRisk).sort((a, b) => a.cost - b.cost || b.c.key[0] - a.c.key[0])[0];
+      const rest = opts.slice().sort((a, b) => a.r - b.r || a.b - b.b || b.c.key[0] - a.c.key[0]);
+      const pick = outBomb || safeNb || rest[0];
+      if (outBomb) return { play: pick.c, why: 'An opponent is nearly out: bomb, then lead your last play to go out.' };
       const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
       const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it, even if it breaks up your hand.`
         : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it, even if it breaks up your hand.`;
-      return { play: pick.c, why: pick.b ? whyBlock.replace(/: .*/, ': bomb to stop them.') : whyBlock };
+      return { play: pick.c, why: pick.b ? whyBlock.replace(/: .*/, ': bomb to stop them.')
+        : pick.r > 0 ? whyBlock.replace(/: .*/, `: block with your ${E.describe(pick.c).toLowerCase()}; it very likely holds, so keep your bomb.`) : whyBlock };
     }
 
     // Big bidder holding the trick: never hand them the lead.
