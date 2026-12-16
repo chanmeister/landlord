@@ -103,6 +103,11 @@ Vincent: replaying a game by code, turned on Developer options mid-replay, then 
 Tried (400x800 portrait, table replay, sim code): toggling via ⚙ Options (all dev sub-options on), Forward, ▶ Play: cards
 render and are visible. Still to try: landscape, summary replay mode, his own code/device, toggling while a play animates,
 🎮 Play this deal, 🧠 tap. Repro script pattern: PlayMode.replay(History.fromCode(code)), click aria-labels Forward/Next trick.
+Part 18 follow-up: Vincent was on desktop, landscape, table replay, unsure when he switched Dev on. His code:
+`LL1-AQAhayIUsgECA1lvdQZCcmVuZGEDTWF5BEpvbm8DTWF6BkNodWNreREREREREQECPUQSR0pNGE5RVCJXKjRqAzg6CQxDExQZGh9ZXSkuL2gANgQ_TE9QViYrYCwtYmNnNQY8CEEODxAbHlNVICEjXl9lNz5AEUkVF1InWltcYTAxM2k5BQc7CgtGFksdWCQlZDJmawYNHEJFSCgQAgADAAQDBQAABAEAAgADAAQFBQAABgEAAgADAAQABQAAAwYFAI8AAgECAQIMQwICK2AD_wT_Bf8A_wH_AgFWAwEoBAEwBf8A_wH_Av8D_wQBNwUBZAD_Af8C_wP_BP8FAR0AASoBAS4C_wP_BP8F_wD_AQEDAv8DARAEAVIFAWsA_wH_Av8D_wT_BQFYAP8B_wIBNQP_BP8F_wD_Af8CASYDAWUEATEF_wD_Af8C_wP_BAI-QAUCMmYA_wH_Av8D_wT_BQEkAP8B_wL_AwFeBAEzBf8A_wH_Av8D_wQCEUkF_wACSk0B_wICT1ADAh5TBP8F_wD_Af8CAiwtA_8E_wX_AP8B_wIBAAMBGwQBYQX_AP8B_wIBYgP_BP8F_wABagH_Av8D_wQEJ1pbXAX_AP8B_wL_A_8EAhUXBf8AAhxUAf8C_wP_BP8F_wAFEkdIIlcB_wL_A_8E_wX_AAMYTlEB_wL_AwMgISME_wX_AP8B_wL_AwYGPAhBDg8E_wX_AP8B_wL_AwFfBAFpBAD_9AAGAAb_9AAGAAY`
+Tried at 1280x720 with that code (Store.set('dev',true)+devRefresh, not the dialog): during bidding, during "The middle cards"
+(kitty) step, and mid-trick with ▶ Play: cards keep showing through trick 5+. Not yet tried with his code: the ⚙ dialog
+(it calls rpPause, then ▶ again), Options › Fast animations, the 🎮/👁/🔗 buttons, resizing the window while replaying.
 
 ## Next (part 17)
 Per-bot win rates: sim in ~10k batches if wanted.
