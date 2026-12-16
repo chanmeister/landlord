@@ -506,7 +506,7 @@ const AI = (() => {
     const cautious = Math.max(0, -aggr), holdBombs = cautious >= 0.4; // cautious players sit on bombs until the last moment
     let guard = myTeam === 'T' && nextIsOpp ? (nextSeat === ctx.bidder ? 1 : 0.5) : 0;
     if (pf.style === 'defender' && guard) guard *= 1.4;
-    const guardWho = guard === 1 ? 'the bidder' : 'a landlord';
+    const guardWho = nextSeat === ctx.bidder ? 'the bidder' : 'a landlord';
 
     // Read strength from the bidding. maxBid[s]: highest bid that player made (0 = never bid,
     // undefined = unknown). Never bidding, not even 3, means no bomb and probably few high cards.
@@ -536,17 +536,29 @@ const AI = (() => {
       for (let p = c.key[0] + 1; p <= 17; p++) if (unseen(p) >= k && !(k === 2 && p >= 16)) return true;
       return false;
     };
-    // Tenants who beat another tenant's trick are signalling they're going for it.
-    const racers = new Set();
+    // Racing read: a sliding score per player, never a flag. Nobody knows who is really racing, so every public
+    // play nudges it. Overtaking a tenant teammate's trick raises it (less with a 2 or joker on a high card: that
+    // may just be taking control so the teammate needn't lead into a landlord); leading low cards afterwards
+    // raises it more; few cards left raises it at the time of reading.
+    const raceEv = {};
     {
-      let last = null, passes = 0;
+      let last = null, top = 0, passes = 0, won = null;
       for (const e of ctx.history || []) {
         if (e.ps) {
-          if (last != null && last !== e.seat && ctx.teamOf(last) === 'T' && ctx.teamOf(e.seat) === 'T') racers.add(e.seat);
-          last = e.seat; passes = 0;
+          const k = Math.max(...e.ps);
+          if (last == null) {
+            // Leading low after overtaking a teammate looks like shedding to go out.
+            if (won === e.seat && k <= 9) raceEv[e.seat] = (raceEv[e.seat] || 0) + 0.2;
+            won = null;
+          } else if (last !== e.seat && ctx.teamOf(last) === 'T' && ctx.teamOf(e.seat) === 'T') {
+            raceEv[e.seat] = (raceEv[e.seat] || 0) + (k >= 15 && top >= 13 ? 0.15 : 0.3);
+            won = e.seat;
+          }
+          last = e.seat; top = k; passes = 0;
         } else if (++passes >= 5) { last = null; passes = 0; }
       }
     }
+    const raceRead = s => Math.min(1, (raceEv[s] || 0) + (ctx.counts[s] <= 8 ? (9 - ctx.counts[s]) * 0.08 : 0));
     // Race thresholds were tuned on the plain (no card counting) hand value, so measure that here.
     const myCost = handCost(hand);
     const rc = pf.style === 'racer' ? { max: 6, sure: 3.5, edge: 0.2 } : pf.style === 'defender' ? { max: 4.5, sure: 2.2, edge: 1.1 } : { max: 5, sure: 2.5, edge: 0.8 };
@@ -559,10 +571,10 @@ const AI = (() => {
     if (HELP.on && myTeam === 'T' && !race) {
       // Nobody shows their cards, so this is a guess from what the table saw: cards left, whether they beat
       // another tenant's trick, and bidding (a tenant who bid and lost the bid has a good hand). Re-checked every turn.
-      const est = s => ctx.counts[s] / 2.4 - (racers.has(s) ? 0.8 : 0) - ((maxBid[s] || 0) >= 3 ? 0.4 + 0.25 * (maxBid[s] - 3) : 0);
+      const est = s => ctx.counts[s] / 2.4 - 0.8 * raceRead(s) - ((maxBid[s] || 0) >= 3 ? 0.4 + 0.25 * (maxBid[s] - 3) : 0);
       const mates = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) === 'T' && ctx.counts[s] > 0).sort((a, b) => est(a) - est(b));
       const m = mates[0];
-      if (m != null && (ctx.counts[m] <= 6 || racers.has(m) || (maxBid[m] || 0) >= 3) && est(m) + 1 < myCost) runner = m;
+      if (m != null && (ctx.counts[m] <= 6 || raceRead(m) >= 0.5 || (maxBid[m] || 0) >= 3) && est(m) + 1 < myCost) runner = m;
     }
     const helper = runner != null;
     const nm = s => (ctx.names && ctx.names[s]) || 'your teammate';
@@ -588,6 +600,41 @@ const AI = (() => {
       return { c, cost };
     }).sort((a, b) => a.cost - b.cost);
     lastScored = scored;
+
+    // Shape reading (tenants): which hand sizes has each landlord led or followed happily, and which have they
+    // passed on? Leading a shape = likes it; passing on a low one, or covering a low single/pair with a high one
+    // = probably few left. Leading what they dislike lets tenants shed while the landlord passes or spends a bomb.
+    const shapeLike = {};
+    if (myTeam === 'T') {
+      let n = 0, top = 0, holder = null, passes = 0;
+      const add = (seat, k, v) => { if (ctx.teamOf(seat) === 'T') return; const m = shapeLike[seat] || (shapeLike[seat] = {}); m[k] = (m[k] || 0) + v; };
+      for (const e of ctx.history || []) {
+        if (e.ps) {
+          const k = Math.max(...e.ps);
+          const bomb = (e.ps.length >= 4 && e.ps.every(p => p === e.ps[0])) || (e.ps.length === 2 && e.ps.every(p => p >= 16));
+          if (!n) { n = e.ps.length; if (!bomb) add(e.seat, n, 1); }
+          else if (!bomb && e.ps.length === n) add(e.seat, n, n <= 2 && top <= 10 && k >= 13 ? -0.4 : 0.4);
+          top = k; holder = e.seat; passes = 0;
+        } else {
+          if (n && holder != null) add(e.seat, n, ctx.teamOf(holder) === ctx.teamOf(e.seat) ? -0.1 : top <= 10 ? -0.6 : -0.2);
+          if (++passes >= 5) { n = 0; passes = 0; holder = null; }
+        }
+      }
+    }
+    // Cost adjustment for leading an n-card hand: + if the landlords like that shape, - if they've avoided it.
+    // The first landlord to act after me counts most, the bidder a bit more than the partner.
+    const shapeAdj = n => {
+      let v = 0;
+      const firstLL = ctx.order.find(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+      for (const st of Object.keys(shapeLike).map(Number)) {
+        if (!(ctx.counts[st] > 0)) continue;
+        const w = (st === firstLL ? 1 : 0.6) * (st === ctx.bidder ? 1.2 : 1);
+        v += w * Math.max(-1.5, Math.min(1.5, shapeLike[st][n] || 0));
+      }
+      return Math.max(-1, Math.min(1, v * 0.4));
+    };
+    // How likely do I think I am to go out myself? (0 to 1; aggressive players believe it more readily.)
+    const ownOut = Math.max(0, Math.min(1, (rc.max + 1.5 - myCost) / (rc.max + 1.5 - rc.sure) + 0.2 * aggr));
 
     if (!target) {
       // Leading. Danger: next opponent nearly out → avoid singles/pairs they could finish on.
@@ -664,29 +711,24 @@ const AI = (() => {
       // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
       // before the landlord; if they are, they can shed a low card of their own on it.
       if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && minOpp > 2) {
-        const low = pool.filter(x => !control(x.c) && x.c.key[0] <= 11)
-          .map(x => ({ ...x, l: x.cost + x.c.key[0] * 0.15 })).sort((a, b) => a.l - b.l)[0];
+        // Singles and pairs only: a bigger hand gets no cover from a teammate and suits a landlord's bomb + 1.
+        const low = pool.filter(x => !control(x.c) && x.c.n <= 2 && x.c.key[0] <= 11)
+          .map(x => ({ ...x, l: x.cost + x.c.key[0] * 0.15 + 0.6 * shapeAdj(x.c.n) })).sort((a, b) => a.l - b.l)[0];
         if (low) return { play: low.c, why: 'A teammate plays next: get rid of your low cards. They can cover it before the landlords.' };
       }
       if (guard) {
         // lead something awkward for the landlord: avoid cheap singles, favour multi-card hands
         // Which shapes has this landlord happily played on, and which have they passed on? (Public: everyone saw it.)
-        const likes = {};
-        {
-          let n = 0, passes = 0;
-          for (const e of ctx.history || []) {
-            if (e.ps) { if (!n) n = e.ps.length; if (e.seat === nextSeat) likes[n] = (likes[n] || 0) + 1; passes = 0; }
-            else { if (n && e.seat === nextSeat) likes[n] = (likes[n] || 0) - 1; if (++passes >= 5) { n = 0; passes = 0; } }
-          }
-        }
-        const shapeAdj = n => Math.max(-1, Math.min(1, (likes[n] || 0) * 0.3)) * guard;
+        // Low singles: into the bidder that's a gift; into the partner (who may only hold support) it's a fair
+        // risk, and a tenant who thinks they can go out wants to shed low cards anyway.
+        const lowPen = guard * (guard >= 1 ? 1.3 : 0.8) * (1 - 0.8 * ownOut);
         // Higher cards still unseen: a medium-high single (10 to A) makes the landlord spend a 2 or break up
         // jokers, while teammates after them may still beat it.
         const higherOut = c => { let k = 0; for (let p = c.key[0] + 1; p <= 17; p++) k += unseen(p); return k; };
         const gScore = x => {
           const c = x.c, n = c.n, top = c.key[0];
-          let v = x.cost + shapeAdj(n);
-          if (n === 1) v += top < 10 ? 0.9 * guard : top <= 14 && higherOut(c) > 0 ? -0.5 * guard : 0;
+          let v = x.cost + shapeAdj(n) * guard;
+          if (n === 1) v += top < 10 ? lowPen : top <= 14 && higherOut(c) > 0 && shapeAdj(1) < 0.25 ? -0.5 * guard : 0; // not if they've been happily playing singles
           else if (n === 5) v += 0.6 * guard; // landlords often hold a bomb + 1 to shed a low single on it
           else if (n >= 6) v -= 0.3 * guard; // few players can follow a 6+ card hand
           else v -= 0.15 * guard;
@@ -695,10 +737,17 @@ const AI = (() => {
         pool = pool.map(x => ({ ...x, g: gScore(x) })).sort((a, b) => a.g - b.g);
         const pick = pool[0] || scored[0];
         const gw = pick.c.n === 1 && pick.c.key[0] >= 10 ? `lead a single they'd have to spend a high card on, and your teammates after them can still beat`
-          : pick.c.n >= 6 ? 'lead a long hand few players can follow' : `lead something they can't easily follow`;
+          : pick.c.n === 1 ? (ownOut >= 0.4 ? 'your hand may go out, so shed a low single' : guard < 1 ? 'they didn\'t win the bid, so their hand may only be support: shed a low single' : 'shed a low single while you can')
+          : pick.c.n >= 6 ? 'lead a long hand few players can follow'
+          : pick.c.key[0] < 10 && ownOut >= 0.4 ? 'your hand may go out, so shed your low cards'
+          : shapeAdj(pick.c.n) < -0.1 ? `lead ${pick.c.n === 2 ? 'pairs' : 'a shape'} the landlords have been passing on`
+          : `lead something they can't easily follow`;
         return { play: pick.c, why: `You play just before ${guardWho}: ${gw}.` };
       }
+      if (myTeam === 'T' && !race) pool = pool.map(x => ({ ...x, cost: x.cost + 0.5 * shapeAdj(x.c.n) })).sort((a, b) => a.cost - b.cost);
       const pick = pool[0] || scored[0];
+      if (myTeam === 'T' && !race && minOpp > 2 && shapeAdj(pick.c.n) < -0.1 && scored[0] && scored[0].c.n !== pick.c.n)
+        return { play: pick.c, why: `The landlords have been passing on ${pick.c.n === 1 ? 'singles' : pick.c.n === 2 ? 'pairs' : pick.c.n + '-card hands'}: lead that shape so tenants can shed.` };
       if (race && minOpp > 2) return { play: pick.c, why: `${raceWhy}: lead your lowest cards.` };
       return { play: pick.c, why: leadReason(pick.c, minOpp) };
     }
@@ -759,9 +808,9 @@ const AI = (() => {
     if (partnerLeads && helper && HELP.leave && lastSeat === runner) return { play: null, why: `${nm(runner)} looks closest to going out: leave their trick alone.` };
     if (partnerLeads && race && ctx.counts[lastSeat] > 2) {
       // racing: shed cards even over a teammate, as long as it doesn't break up the hand
-      // ...but never spend a joker on a teammate's trick unless it takes me out (jokers are for the landlords' cards).
+      // ...but never spend a 2 or joker on a teammate's trick (that isn't shedding) unless it takes me out (jokers are for the landlords' cards).
       const shed = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.1
-        && (!x.c.cards.some(c => c.p >= 16) || handCost(removeCards(hand, x.c.cards)) <= 1));
+        && (x.c.key[0] < 15 && !x.c.cards.some(c => c.p >= 15) || handCost(removeCards(hand, x.c.cards)) <= 1));
       if (shed) return { play: shed.c, why: `${raceWhy}: shed cards even on your teammate's trick.` };
     }
     if (partnerLeads) {
@@ -771,8 +820,9 @@ const AI = (() => {
       return { play: null, why: 'Your teammate is winning this trick, so pass.' };
     }
 
-    const racerHolds = racers.has(lastSeat) && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] <= 8;
+    const racerHolds = ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] <= 10 && raceRead(lastSeat) >= 0.55 + 0.2 * aggr + (race ? 0.2 : 0);
     const danger = ctx.counts[lastSeat] <= 4 || minOpp <= 3 || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
+    const racingOnly = racerHolds && ctx.counts[lastSeat] > 4 && minOpp > 3; // racing read, not a low card count
     const nonBomb = scored.filter(x => !E.isBomb(x.c));
     const bombs = scored.filter(x => E.isBomb(x.c));
     // friendly players still to act after me who might cover
@@ -791,7 +841,7 @@ const AI = (() => {
       const breaks = best.cost > baseCost + 0.3;
       const tgtTop = target.key ? target.key[0] : 0;
       if (race && best.cost <= baseCost + 0.6) return { play: best.c, why: `${raceWhy}: take the lead so you can keep shedding.` };
-      if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: breaks ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'Beats it using cards you would play anyway.' };
+      if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: !breaks ? 'Beats it using cards you would play anyway.' : racingOnly ? 'An opponent looks like they\'re racing, so contest it even if it breaks a set.' : danger ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'A high play is on the table: contest it now even if it breaks a set, or they keep the lead.' };
       if (friendsAfter.length && !danger) return { play: null, why: 'Beating this would break up your hand; teammates still get a chance.' };
       if (best.cost <= baseCost + 1.2) return { play: best.c, why: 'Take control of the trick.' };
       return { play: null, why: 'Beating this would cost too much; pass.' };
@@ -802,12 +852,12 @@ const AI = (() => {
       if (b.c.type === 'jokerbomb') {
         // Save joker bombs: only for stopping someone who's making a move, or when the rest of the hand is strong.
         const move = danger || racerHolds;
-        if (move) return { play: b.c, why: 'An opponent is making a move: this is what the joker bomb is for.' };
+        if (move) return { play: b.c, why: racingOnly ? 'An opponent looks like they\'re racing: this is what the joker bomb is for.' : 'An opponent is making a move: this is what the joker bomb is for.' };
         if (afterCost <= 1.5 - 0.5 * cautious || (race && afterCost <= 2 - cautious)) return { play: b.c, why: 'The rest of your hand is strong: joker bomb to take control and finish.' };
         return { play: null, why: 'Save the joker bomb. Use it to stop someone making a move, or when the rest of your hand is strong.' };
       }
       if (race && afterCost <= (oppNoBomb ? 4 : 3.5) - 2 * cautious) return { play: b.c, why: `${raceWhy}: bomb to take control and run out your hand.` };
-      if (danger || afterCost <= 2.5 - 1.5 * cautious || (!holdBombs && !friendsAfter.length && ctx.counts[lastSeat] <= 6) || (!holdBombs && guard >= 1 && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[ctx.bidder] <= 8)) return { play: b.c, why: danger ? 'An opponent is nearly out: bomb to stop them.' : 'Bomb to take control and run out your hand.' };
+      if (danger || afterCost <= 2.5 - 1.5 * cautious || (!holdBombs && !friendsAfter.length && ctx.counts[lastSeat] <= 6) || (!holdBombs && guard >= 1 && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[ctx.bidder] <= 8)) return { play: b.c, why: danger ? (racingOnly ? 'An opponent looks like they\'re racing: bomb to stop them.' : 'An opponent is nearly out: bomb to stop them.') : 'Bomb to take control and run out your hand.' };
       return { play: null, why: 'Save your bomb for when an opponent is close to going out.' };
     }
     return { play: null, why: 'Pass.' };

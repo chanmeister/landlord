@@ -63,6 +63,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (two blocks of an opponent on 1 card, one bomb-then-out). Vincent's example: Chucky joker-bombed May's 7777 holding 22255 + a single.
 - v1.88 (part 17): replays show the trick number next to the step (`History.trickAt(steps, n)`, used by history.js and replay-table.js).
 - v1.89 (part 17): replay speed buttons removed (always 1×); ⏪/⏩ jump to the previous/next trick's lead (`History.trickStep(steps, i, dir)`).
+- v1.90 (part 18): all six part-17 findings fixed in ai.js `choosePlayInner`:
+  `raceRead(s)` (0–1 score: +0.3 per overtake of a tenant mate, +0.15 if with a 2/joker on K+, +0.2 for leading low after,
+  + up to ~0.64 for few cards) replaces the `racers` flag; `racerHolds` needs raceRead ≥ 0.55 + 0.2·aggr (+0.2 if racing myself).
+  `shapeLike`/`shapeAdj(n)` read landlords' shapes (lead +1, follow +0.4, cover low single/pair high −0.4, pass −0.6 low / −0.2 high,
+  −0.1 when their mate holds), used in the guard lead, teammate-next shed (now singles/pairs only) and other tenant leads.
+  `ownOut` (0–1, own chance of going out + aggr) scales the guard's low-single penalty (weaker into the partner than the bidder).
+  Race shed on a teammate's trick never uses a 2/joker. Why texts fixed ("looks like they're racing", "a high play is on the table",
+  guardWho by seat). Sims: no new anomalies; landlord win rate 46.6% → 47.3% over 600 hands (no change).
+  Test harness pattern: build ctx by hand (see part 18: hand/order/counts/history/maxBid) and call `AI.choosePlay(ctx,{lookAhead:false})`.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
@@ -81,7 +90,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
 
-## Part 17 bot findings (to fix next; game code in Vincent's part 17 message, LL1-AQAHayHU…)
+## Part 17 bot findings (all fixed in v1.90; kept for the principle)
 General principle (Vincent): strategy reads are sliding scales, never black-and-white flags. Nobody knows for sure who is racing or
 who is only helping and can't finish; each player's read (racing, helping, hand strength, shape preferences) is a score that every
 play nudges up or down, and decisions weigh those scores. Convert existing hard flags (e.g. `racers`) to scores as they are touched.
