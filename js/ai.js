@@ -813,6 +813,13 @@ const AI = (() => {
       const shed = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.1
         && (x.c.key[0] < 15 && !x.c.cards.some(c => c.p >= 15) || handCost(removeCards(hand, x.c.cards)) <= 1));
       if (shed) return { play: shed.c, why: `${raceWhy}: shed cards even on your teammate's trick.` };
+      // Early on nobody knows who's racing, so a 2 (never a joker) on a teammate's trick is fine to win the lead and
+      // then shed low cards (e.g. 3s). Only while the landlords still have plenty of cards; aggressive players go later.
+      const lowLead = plan(hand).some(c => !E.isBomb(c) && c.n <= 2 && c.key[0] <= 6);
+      if (lowLead && minOpp >= 10 - 3 * Math.max(0, aggr)) {
+        const two = scored.find(x => !E.isBomb(x.c) && x.c.key[0] === 15 && !x.c.cards.some(c => c.p >= 16) && x.cost <= baseCost + 0.6);
+        if (two) return { play: two.c, why: `${raceWhy}: take the lead with your ${E.describe(two.c)} so you can shed your low cards next.` };
+      }
     }
     if (partnerLeads) {
       // let the teammate win the trick, unless we can almost go out cheaply

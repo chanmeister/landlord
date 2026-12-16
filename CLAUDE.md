@@ -75,6 +75,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v1.91 (part 18, Vincent): teammate-next shed may lead a plain triple and never breaks a set (play cost ≤ baseCost + 0.3):
   with 333 QQ it leads 333 or QQ, never 33 or a single 3 (that leaves a lone 3 to shed). Note: the planner may put a 3 into
   A-2-3-4-5-6, so 33 out of 333 is fine when the third 3 goes into a straight.
+- v1.92 (part 18, Vincent): a racing tenant may put a 2 (never a joker) on a teammate's trick early to win the lead and shed
+  low cards next: needs a low single/pair (≤ 6) in its plan and minOpp ≥ 10 − 3·aggr. Why: "take the lead with your 2…".
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
