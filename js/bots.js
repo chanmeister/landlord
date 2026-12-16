@@ -1,11 +1,11 @@
 /* ===== Bots: names and personalities (stored settings only; the AI reads a profile, the UI edits them) ===== */
 const Bots = (() => {
   // Vincent's table: 8 bots, 5 of them drawn at random for each game. level 0 (very cautious) .. 5 (normal) .. 10 (very aggressive)
-  const DEFAULTS = [['May', 'defender', 2], ['Jono', 'racer', 9], ['Chucky', 'racer', 10], ['Maz', 'balanced', 7], ['Brenda', 'defender', 1], ['Mandy', 'defender', 0], ['Nick', 'balanced', 5], ['Alice', 'balanced', 7]]
+  const DEFAULTS = [['May', 'defender', 2], ['Jono', 'racer', 9], ['Chucky', 'racer', 10], ['Maz', 'balanced', 7], ['Brenda', 'defender', 1], ['Mandy', 'defender', 0], ['Nick', 'balanced', 5], ['Alice', 'balanced', 6]]
     .map(([name, style, level]) => ({ name, style, level }));
   const STYLES = [['balanced', 'Balanced'], ['defender', 'Defender'], ['racer', 'Racer']];
   // One-off updates to saved settings, so a change Vincent asked for reaches a phone that already saved its bots.
-  const REVS = [{ May: 2, Brenda: 1, Mandy: 0 }]; // rev 1 (v1.82): May Cautious, Brenda Very cautious, Mandy Rock
+  const REVS = [{ May: 2, Brenda: 1, Mandy: 0 }, { Alice: 6 }]; // rev 1 (v1.82): May Cautious, Brenda Very cautious, Mandy Rock; rev 2 (v1.96): Alice 6
   function list() {
     let saved = Store.get('bots', null);
     const rev = Store.get('botsRev', 0);

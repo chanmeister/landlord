@@ -43,7 +43,7 @@ To beat a hand: same number of cards and higher (no hand types). 5-card hands us
 Consecutive pairs beat a straight of the same card count. Bombs beat anything.
 
 ## Bots (bots.js defaults; level 0 Rock … 10 Maniac)
-May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 7.
+May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 6 (v1.96, REVS rev 2).
 Level 10: bids 3 every hand, takes all 5 middle cards, bids 4+ only with a bomb or 3+ triples. Level 0: needs 3 bombs + support to bid.
 Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 
