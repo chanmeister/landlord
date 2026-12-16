@@ -137,7 +137,7 @@ function PlayReplay(T) {
     updatePreviewStep();
   }
   function updatePreviewStep() {
-    const p = $('#preview'); if (p) { p.className = ''; p.textContent = `Replay · step ${rp.i} of ${rp.steps.length - 1}`; }
+    const p = $('#preview'); if (p) { p.className = ''; const tk = History.trickAt(rp.steps, rp.i); p.textContent = `Replay · step ${rp.i} of ${rp.steps.length - 1}${tk ? ` · trick ${tk}` : ''}`; }
     const sl = $('#frSlider'); if (sl) sl.value = rp.i;
   }
   // Show step n: animated when it's the next step from a cleanly drawn table, otherwise rebuilt silently.

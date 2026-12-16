@@ -70,7 +70,17 @@ const History = (() => {
     if (ids.length !== 108 || new Set(ids).size !== 108) throw new Error('The code is damaged: the cards don\'t add up to two decks.');
     return r;
   }
-  return { save, list, clear, toCode, fromCode };
+  // Trick number at replay step n (null before the first lead). A trick ends after 5 passes in a row.
+  function trickAt(steps, n) {
+    let trick = 0, passes = 0, fresh = true;
+    for (let k = 0; k <= n && k < steps.length; k++) {
+      const s = steps[k]; if (s.t !== 'play') continue;
+      if (s.ids) { if (fresh) { trick++; fresh = false; } passes = 0; }
+      else if (++passes >= 5) { passes = 0; fresh = true; }
+    }
+    return trick || null;
+  }
+  return { save, list, clear, toCode, fromCode, trickAt };
 })();
 
 const Replay = (() => {
@@ -182,7 +192,8 @@ const Replay = (() => {
     const st = stateAt(n);
     { const fp = steps.findIndex(x => x.t === 'play'); document.body.classList.toggle('bidphase', fp > 0 && n < fp); }
     $('#rpSlider').value = n;
-    $('#rpLabel').textContent = `${n + 1}/${steps.length} · ${st.label}`;
+    const tk = History.trickAt(steps, n);
+    $('#rpLabel').textContent = `${n + 1}/${steps.length}${tk ? ` · Trick ${tk}` : ''} · ${st.label}`;
     for (let k = 0; k < 6; k++) {
       $('#rpHand' + k).replaceChildren(...Engine.sortCards(st.hands[k]).map(c => cardEl(c, 'sm')));
       $('#rpN' + k).textContent = st.hands[k].length;

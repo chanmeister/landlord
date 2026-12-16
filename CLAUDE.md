@@ -61,6 +61,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v1.87 (part 16): look-ahead only offers a bomb on a teammate's trick if `sureFinish` (ai.js): the bomb leaves one play,
   or no bomb can be unseen and all but one remaining play are sure winners. 200-game sim: teammate bombs 28 → 3, all 3 fine
   (two blocks of an opponent on 1 card, one bomb-then-out). Vincent's example: Chucky joker-bombed May's 7777 holding 22255 + a single.
+- v1.88 (part 17): replays show the trick number next to the step (`History.trickAt(steps, n)`, used by history.js and replay-table.js).
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
