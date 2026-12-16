@@ -82,6 +82,9 @@ Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
 
 ## Part 17 bot findings (to fix next; game code in Vincent's part 17 message, LL1-AQAHayHU…)
+General principle (Vincent): strategy reads are sliding scales, never black-and-white flags. Nobody knows for sure who is racing or
+who is only helping and can't finish; each player's read (racing, helping, hand strength, shape preferences) is a score that every
+play nudges up or down, and decisions weigh those scores. Convert existing hard flags (e.g. `racers`) to scores as they are touched.
 Replay a code headless: fromCode from history.js, rebuild `g` (placeBid each bid, applyKitty(k)), call `AI.choosePlay` per bot play to get `why`.
 1. Teammate-next shed (ai.js ~644, "A teammate plays next…") also fires for 5-card hands: Maz led 3 3 3 Q Q with Alice then bidder Chucky next;
    Chucky shed his 3 with 4 4 4 4 + 3. Limit that branch to singles/pairs; bigger hands go through the guard (leading into a landlord) logic.
