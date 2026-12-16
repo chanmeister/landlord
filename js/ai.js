@@ -353,7 +353,12 @@ const AI = (() => {
     const cand = [];
     const add = c => { const k = c ? c.cards.map(x => x.id).sort().join() : 'pass'; if (!cand.some(x => x.k === k)) cand.push({ k, c }); };
     add(base.play);
-    for (const x of (scored || []).filter(x => !E.isBomb(x.c)).slice(0, 4)) add(x.c);
+    // Taking a teammate's trick (part 19): the play-outs deal the teammate's hidden cards at random, so they
+    // undervalue a teammate who bid big or kept winners. Only look at taking over if it leaves me closer to
+    // going out than the teammate, or I can then finish for sure. (The rules' own choice is still weighed.)
+    const mateTrick = ctx.target && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) === ctx.teamOf(me);
+    const takeOk = c => { if (!mateTrick) return true; const rest = removeCards(ctx.hand, c.cards); return rest.length < counts[ctx.lastSeat] || sureFinish(rest); };
+    for (const x of (scored || []).filter(x => !E.isBomb(x.c) && takeOk(x.c)).slice(0, 4)) add(x.c);
     // Bombing a teammate's trick (part 16): only with near-certainty of finishing. The bomb must take me out,
     // or everything left must be sure winners apart from the last play (which goes out). Otherwise the
     // landlords likely still hold bombs, and the teammate was winning anyway.
@@ -448,6 +453,18 @@ const AI = (() => {
     }
     if (teamOf(lastSeat) === my) {
       if (hand.length <= 6) { const out = E.allPlays(hand, target, { allKickers: false }).find(c => c.n === hand.length); if (out) return out; }
+      // Block (part 19): an opponent who plays after me, before the trick gets back to my teammate, is nearly out and
+      // could follow this size. Cover my teammate's play with my cheapest higher one so they can't dump their last cards.
+      if (target.key[0] < 15 && !E.isBomb(target)) {
+        const n = seats.length, i0 = seats.indexOf(s), iL = seats.indexOf(lastSeat);
+        for (let d = 1; d < n; d++) {
+          const o = seats[(i0 + d) % n]; if ((i0 + d) % n === iL) break;
+          if (teamOf(o) !== my && H[o].length && H[o].length <= 2 && H[o].length >= target.n) {
+            const cover = E.allPlays(hand, target, { allKickers: false }).filter(c => !E.isBomb(c)).sort((a, b) => a.key[0] - b.key[0]);
+            return cover.length ? cover[cover.length - 1] : null;
+          }
+        }
+      }
       return null;
     }
     const all = E.allPlays(hand, target, { allKickers: false });

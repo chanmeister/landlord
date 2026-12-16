@@ -77,6 +77,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   A-2-3-4-5-6, so 33 out of 333 is fine when the third 3 goes into a straight.
 - v1.92 (part 18, Vincent): a racing tenant may put a 2 (never a joker) on a teammate's trick early to win the lead and shed
   low cards next: needs a low single/pair (≤ 6) in its plan and minOpp ≥ 10 − 3·aggr. Why: "take the lead with your 2…".
+- v1.93 (part 19, Vincent's code): Jono (partner) took Vincent's 999 with JJJ, then had to lead a lone K into Maz (1 card, a 2).
+  Rules said pass; look-ahead overruled it (JJJ ~60% vs pass ~33%) because play-outs deal the teammate's hidden hand at random
+  (Vincent held a sure-winning small joker + 6666 + 4). Fixes in ai.js: look-ahead only considers taking a teammate's trick if it
+  leaves the bot with fewer cards than the teammate or `sureFinish`; quickPlay blocks (covers a teammate's play with its highest
+  non-bomb) when a nearly-out opponent (≤2 cards, can match the size) plays before the trick returns. 300-game sims: no anomalies.
+  Open idea: bias look-ahead deals by bids (a big bidder's hidden hand is stronger than random).
+  Headless code replay script pattern: see part 19 (fromCode sliced from history.js with Engine passed in, Game.create then set hands/kitty).
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings
