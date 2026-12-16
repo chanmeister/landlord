@@ -14,7 +14,7 @@ function PlayReplay(T) {
     const steps = [{ t: 'start' }, { t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b }))];
     if (!rec.autoWin) steps.push({ t: 'reveal' }, { t: 'kitty' }, ...rec.plays.map(p => ({ t: 'play', ...p })));
     steps.push({ t: 'end' });
-    rp = { rec, opts, steps, i: 0, applied: -1, clean: false, playing: false, loop: 0, speed: Store.get('replaySpeed', 2), quiet: false, dealt: false, trickTo: null };
+    rp = { rec, opts, steps, i: 0, applied: -1, clean: false, playing: false, loop: 0, speed: 1, quiet: false, dealt: false, trickTo: null };
     nameOverride = rec.names.slice(); gameNo = rec.gameNo;
     sel = new Set(); custom = []; pending = new Set();
     document.body.classList.add('replaying');
@@ -249,16 +249,12 @@ function PlayReplay(T) {
     const b = (t, label, fn, cls = 'btn') => h('button', { class: cls, 'aria-label': label, onclick: fn }, t);
     setControls([h('div', { class: 'fr-ctrl' }, slider, h('div', { class: 'fr-btns' },
       b('⏮', 'Start', () => { rpPause(); rpGo(0, false); }),
+      b('⏪', 'Previous trick', () => { rpPause(); rpGo(History.trickStep(rp.steps, rp.i, -1), false); }),
       b('◀', 'Back', () => { rpPause(); rpGo(rp.i - 1, false); }),
       h('button', { class: 'btn gold', id: 'frPlay', 'aria-label': 'Play or pause', onclick: rpToggle }, rp.playing ? '❚❚' : '▶'),
       b('▶', 'Forward', () => { rpPause(); rpGo(rp.i + 1, true); }),
-      b('⏭', 'End', () => { rpPause(); rpGo(n, false); }),
-      h('div', { class: 'seg', id: 'frSpeed' })))]);
-    rpSpeed();
-  }
-  function rpSpeed() {
-    const el = $('#frSpeed'); if (!el) return; el.innerHTML = '';
-    for (const v of [1, 2, 4]) el.append(h('button', { class: rp.speed === v ? 'on' : '', onclick: () => { rp.speed = v; Store.set('replaySpeed', v); rpSpeed(); } }, v + '×'));
+      b('⏩', 'Next trick', () => { rpPause(); rpGo(History.trickStep(rp.steps, rp.i, 1), false); }),
+      b('⏭', 'End', () => { rpPause(); rpGo(n, false); })))]);
   }
   function rpButton() { const b = $('#frPlay'); if (b && rp) b.textContent = rp.playing ? '❚❚' : '▶'; }
   function rpPause() { if (rp) { rp.playing = false; rp.loop++; rpButton(); } }

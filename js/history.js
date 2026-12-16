@@ -80,13 +80,20 @@ const History = (() => {
     }
     return trick || null;
   }
-  return { save, list, clear, toCode, fromCode, trickAt };
+  // Step where the previous (dir -1) or next (dir 1) trick is led. Back from inside a trick goes to its lead.
+  function trickStep(steps, i, dir) {
+    const isLead = n => n > 0 && trickAt(steps, n) !== trickAt(steps, n - 1);
+    for (let n = i + dir; n > 0 && n < steps.length; n += dir) if (isLead(n)) return n;
+    return dir < 0 ? 0 : steps.length - 1;
+  }
+  return { save, list, clear, toCode, fromCode, trickAt, trickStep };
 })();
 
 const Replay = (() => {
   const { $, h, cardEl, wait, fly } = UI;
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93'];
-  let rec, steps, i, timer = null, speed = 2;
+  let rec, steps, i, timer = null;
+  const speed = 1; // replays always play at normal speed
   const teamOf = s => (s === rec.bidder || s === rec.partner) ? 'L' : 'T';
 
   function buildSteps() {
@@ -167,22 +174,18 @@ const Replay = (() => {
       slider,
       h('div', { class: 'rp-btns' },
         h('button', { class: 'btn', onclick: () => { pause(); go(0, false); }, 'aria-label': 'Start' }, '⏮'),
-        h('div', { class: 'seg', id: 'rpSpeed' }),
+        h('button', { class: 'btn', onclick: () => { pause(); go(History.trickStep(steps, i, -1), false); }, 'aria-label': 'Previous trick' }, '⏪'),
+        h('button', { class: 'btn', onclick: () => { pause(); go(History.trickStep(steps, i, 1), false); }, 'aria-label': 'Next trick' }, '⏩'),
         h('button', { class: 'btn', onclick: () => { pause(); go(steps.length - 1, false); }, 'aria-label': 'End' }, '⏭')),
       h('div', { class: 'rp-btns' },
         h('button', { class: 'btn', onclick: () => { pause(); go(Math.max(0, i - 1), false); }, 'aria-label': 'Back' }, '◀'),
         playBtn,
         h('button', { class: 'btn', onclick: () => { pause(); go(Math.min(steps.length - 1, i + 1), true); }, 'aria-label': 'Forward' }, '▶')));
     scr.append(top, stripEl, rows, ctr);
-    renderSpeed();
     go(0, false);
     pause(); // wait for the player to press ▶
   }
 
-  function renderSpeed() {
-    const el = $('#rpSpeed'); el.innerHTML = '';
-    for (const v of [1, 2, 4]) el.append(h('button', { class: speed === v ? 'on' : '', onclick: () => { speed = v; renderSpeed(); } }, v + '×'));
-  }
 
   async function go(n, animate) {
     const prevRects = {};

@@ -23,7 +23,7 @@ const PlayMode = (() => {
   const botOf = s => { if (s <= 0) return null; const all = Bots.list(); return rp ? all.find(b => b.name === names()[s]) || null : (table || all)[s - 1]; };
   const profileOf = s => { const b = botOf(s); return b ? Bots.profile(b) : null; };
   const delay = () => (rp ? 800 / rp.speed : Store.get('speed', 'normal') === 'fast' ? 330 : 800);
-  const rw = ms => wait(rp ? ms / rp.speed : ms); // replay waits follow the 1×/2×/4× speed
+  const rw = ms => wait(rp ? ms / rp.speed : ms); // replay waits (speed is always 1)
   const alive = ep => ep === epoch;
 
   /* ---------- Layout ---------- */
