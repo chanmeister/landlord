@@ -91,6 +91,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   by rarity the straight should beat the full house (app: straight < full house < four + one).
   Part 16: Vincent decided to keep the poker order as it is.
 
+## Open bug (reported end of part 18, not reproduced)
+Vincent: replaying a game by code, turned on Developer options mid-replay, then played cards stopped showing in the middle.
+Tried (400x800 portrait, table replay, sim code): toggling via ⚙ Options (all dev sub-options on), Forward, ▶ Play: cards
+render and are visible. Still to try: landscape, summary replay mode, his own code/device, toggling while a play animates,
+🎮 Play this deal, 🧠 tap. Repro script pattern: PlayMode.replay(History.fromCode(code)), click aria-labels Forward/Next trick.
+
 ## Next (part 17)
 Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
