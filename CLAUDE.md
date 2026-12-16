@@ -85,8 +85,10 @@ Also open: check 🧠 note comes back after toggling in a live game; summary rep
 Replay a code headless: fromCode from history.js, rebuild `g` (placeBid each bid, applyKitty(k)), call `AI.choosePlay` per bot play to get `why`.
 1. Teammate-next shed (ai.js ~644, "A teammate plays next…") also fires for 5-card hands: Maz led 3 3 3 Q Q with Alice then bidder Chucky next;
    Chucky shed his 3 with 4 4 4 4 + 3. Limit that branch to singles/pairs; bigger hands go through the guard (leading into a landlord) logic.
-2. Guard lead picks a low single: Jono led a 4 into Nick (landlord) rather than break T J Q K; the why says "something they can't easily follow".
-   Make the low-single penalty stronger and the why match the pick.
+2. Jono's single 4 into Nick was OK (Vincent): Nick is the partner, not the big bidder, so his hand may only be support. Leading low into a
+   landlord is a balance: if the tenant thinks they can get out, lead low and shed; if not, defend (medium-high single etc.). Make the guard
+   weaker into a partner than into the bidder, tie it to the tenant's own chance of going out, and make the why match the pick
+   (it said "something they can't easily follow" for a 4).
 3. Race too eager: Maz (15 cards) put a 2 on teammate Jono's A as "race: shed cards" (spending a 2 isn't shedding).
 4. Wrong why texts (plays fine): ai.js ~772 says "opponent close to going out" when it's only tgtTop >= 13 (an A on trick 1);
    bomb on a flagged racer (racerHolds) says "nearly out" at 7 cards: say the opponent looks like they're racing.
