@@ -90,3 +90,11 @@ Replay a code headless: fromCode from history.js, rebuild `g` (placeBid each bid
 3. Race too eager: Maz (15 cards) put a 2 on teammate Jono's A as "race: shed cards" (spending a 2 isn't shedding).
 4. Wrong why texts (plays fine): ai.js ~772 says "opponent close to going out" when it's only tgtTop >= 13 (an A on trick 1);
    bomb on a flagged racer (racerHolds) says "nearly out" at 7 cards: say the opponent looks like they're racing.
+5. Shape reading, as general strategy (Vincent): Maz should not have led a single 5 after winning trick 1, since Chucky (bidder) had been
+   leading singles and likely has more to shed; lead another shape. Track each landlord's shape preferences from public play:
+   leading a shape = likes it; passing on a shape, or covering a low pair with a high pair = probably few left. Lead the shapes they
+   dislike (e.g. pairs): tenants shed more, or the landlord has to spend a bomb. Today only the guard lead (ai.js ~651, `likes`) does
+   this, and only from who played/passed on the next seat. Extend it to the teammate-next shed and to all leads, with more signals.
+6. Racer flag is too black and white (ai.js `racers`): a tenant taking a teammate's trick (Maz's 2 on Jono's A) may only be taking
+   control so the teammate doesn't have to lead back into a landlord. Make it a soft score that needs more evidence (low card count,
+   repeated overtakes, shedding low cards after), not a flag set by one overtake.
