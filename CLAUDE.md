@@ -97,16 +97,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Part 20b finding 1 fixed: Mandy now blocks with her 2 (1 joker unseen, ~4%) instead of 3333. 300-game sim (seed 7, look-ahead
   off) old vs new: teammate bombs not going out 5 -> 2, no illegal/errors, landlords 47% -> 49% (noise). Test: /tmp/t/mandy.js
   pattern (hand-built ctx). Findings 2-4 of part 20b still open. README.md rewritten for GitHub (part 22).
+- v1.97 (part 23, single follow): ai.js `wantLead` (race ? 1 : ownOut, halved if a helper) and `acceptRisk` (chance of
+  being beaten a bot takes for the lead: 0.05 + 0.05*aggr + wantLead*(0.08 + 0.04*aggr), capped 0.3; Rock helper 0%,
+  middle 5%/13%, Maniac 10%/~27%). The joker single follow (was ~504, a count of higher cards + gamble) moved below `race`
+  and uses `beatChance(c)` (chance an opponent still to act holds a higher single, by their card counts). The v1.95 block
+  keeps `safeRisk` 0.1 + 0.05*aggr (being beaten there = opponent out) but a helper now blocks with its lowest safe card and
+  a bot with wantLead >= 0.5 with the higher one. `lc()` fixes "single a" in why texts. A/B on identical decisions (300 games,
+  seed 7, same gamble rolls): 2 plays differ, 0 extra bombs. Teammate bombs not going out vary 1-6 per 300 games by seed
+  in both versions (game divergence, all from the v1.95 block). Tests: /tmp/t/single.js pattern (hand-built ctx).
+  Possible later: a helper passing a block to a teammate who acts before the finisher.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
-
-## Part 22 finding (Vincent): trying to win vs only helping (to fix in part 23)
-The single-follow check (ai.js ~504, hard rule: 0 higher cards unseen, or 1 on a gamble turn) and the v1.95 block (`safeRisk`)
-use only risk + aggression. They must also ask: is this bot trying to win, or only helping teammates?
-- Playing a single hoping nobody beats it means the bot WANTS the lead to shed its low cards. That is only worth it if it can
-  win (`race`, high `ownOut`); then accept more risk for the lead.
-- A helper that can't go out doesn't need the lead: block a nearly-out opponent as cheaply as possible, or leave it to a
-  teammate after, and don't gamble top cards for a lead it can't use.
-Plan: risk accepted = f(aggr, ownOut/race); move ~504 to `finishChance` (sliding chance, not a count) so both checks agree.
 
 ## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; 1 fixed in v1.95, 2-4 open)
 Position: Chucky (bidder, bid 5, took 5) 15 cards 44444 55 66 77 88 10 Q; Nick (partner) 1 card Q; May (tenant) 3 K; Mandy (tenant)

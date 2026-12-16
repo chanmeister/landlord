@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '1.96';
+const APP_VERSION = '1.97';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {

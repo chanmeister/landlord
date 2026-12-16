@@ -488,30 +488,6 @@ const AI = (() => {
     const { hand, target } = ctx;
     let cands = E.allPlays(hand, target, { allKickers: false });
     const myTeam = ctx.teamOf(ctx.me);
-    // Joker bomb vs one joker: normally keep the pair together. But if an opponent is making a run
-    // (down to 3 cards or fewer) on a single, and nothing else in my hand beats it, one joker may take
-    // the trick and still leave the other joker in hand, so play one joker before the whole bomb.
-    const jokers = hand.filter(c => c.p >= 16).length;
-    if (jokers >= 2 && hand.length > 2) {
-      const isJ = c => c.type === 'single' && c.key[0] >= 16;
-      const oppLow = Object.keys(ctx.counts).map(Number).some(s => s !== ctx.me && ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0 && ctx.counts[s] <= 3);
-      if (target && target.type === 'single' && oppLow && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) !== myTeam) {
-        // Only a single nobody else can beat is safe: if they beat it, they take the lead and finish.
-        const seenCm = {}; for (const p of ctx.seen || []) seenCm[p] = (seenCm[p] || 0) + 1;
-        const mineCm = E.countMap(hand);
-        const unseen = p => Math.max(0, E.COPIES(p) - (mineCm[p] || 0) - (seenCm[p] || 0));
-        // Aggressive players gamble: they'll risk one higher card still being out there.
-        const risk = gambleNow(ctx) ? 1 : 0;
-        const safe = c => { let n = 0; for (let p = c.key[0] + 1; p <= 17; p++) n += unseen(p); return n <= risk; };
-        const singles = cands.filter(c => c.type === 'single').filter(safe).sort((a, b) => a.key[0] - b.key[0]);
-        const plain = singles.find(c => !isJ(c)), one = singles.find(isJ);
-        if (plain) return { play: plain, why: 'An opponent is making a run: nothing still out can beat this single, so your joker bomb stays whole.' };
-        if (one) return { play: one, why: `An opponent is making a run: nothing still out can beat your ${E.describe(one)}, so it takes the trick and keeps your other joker.` };
-        // Otherwise a single could be beaten and let them finish: fall through to the bomb.
-      }
-      const kept = cands.filter(c => !isJ(c));
-      if (kept.length || target) cands = kept;
-    }
     const opponents = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam);
     const minOpp = Math.min(...opponents.map(s => ctx.counts[s]));
     const nextSeat = ctx.order[0];
@@ -613,6 +589,45 @@ const AI = (() => {
     if (helper && guard < 0.7 && nextIsOpp) guard = 0.7; // helpers lead awkward plays into the landlords
     const raceWhy = oppNoBomb ? 'The landlords never bid, so they likely have no bombs. You can race to go out' : 'Your hand can go out before the landlords, so race';
 
+    // How likely do I think I am to go out myself? (0 to 1; aggressive players believe it more readily.)
+    const ownOut = Math.max(0, Math.min(1, (rc.max + 1.5 - myCost) / (rc.max + 1.5 - rc.sure) + 0.2 * aggr));
+    // Trying to win vs only helping (Vincent, part 22): a single "nobody can beat" is played to WIN THE LEAD and
+    // shed low cards. That is only worth risk if I can go out. A helper doesn't need the lead: it blocks as
+    // cheaply as it can and doesn't gamble top cards. wantLead 0-1 slides with my own chance; acceptRisk is the
+    // chance of being beaten I'll take: Rock helper 0%, Rock racer ~4%, middle 5% / 13%, Maniac 10% / ~27%.
+    const lc = t => t.charAt(0).toLowerCase() + t.slice(1); // "Single A" -> "single A"
+    const wantLead = race ? 1 : ownOut * (helper ? 0.5 : 1);
+    const acceptRisk = Math.max(0, Math.min(0.3, 0.05 + 0.05 * aggr + wantLead * (0.08 + 0.04 * aggr)));
+    // Chance (0-1) that an opponent still to act holds a higher single than c (and so takes the lead from it).
+    const beatChance = c => {
+      let h = 0; for (let p = c.key[0] + 1; p <= 17; p++) h += unseen(p);
+      if (!h) return 0;
+      let keep = 1;
+      for (const s of ctx.order) if (ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0) keep *= Math.pow(Math.max(0, 1 - h / unseenTotal), ctx.counts[s]);
+      return 1 - keep;
+    };
+    // Joker bomb vs one joker: normally keep the pair together. But if an opponent is making a run
+    // (down to 3 cards or fewer) on a single, and nothing else in my hand beats it, one joker may take
+    // the trick and still leave the other joker in hand, so play one joker before the whole bomb.
+    const jokers = hand.filter(c => c.p >= 16).length;
+    if (jokers >= 2 && hand.length > 2) {
+      const isJ = c => c.type === 'single' && c.key[0] >= 16;
+      const oppLow = opponents.some(s => ctx.counts[s] > 0 && ctx.counts[s] <= 3);
+      if (target && target.type === 'single' && oppLow && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) !== myTeam) {
+        // Only a single that very likely holds is safe: if they beat it, they take the lead and finish.
+        // How much risk is fine depends on aggression AND on whether I want the lead to go out (acceptRisk).
+        const singles = cands.filter(c => c.type === 'single').map(c => ({ c, r: beatChance(c) })).filter(o => o.r <= acceptRisk)
+          .sort((a, b) => a.c.key[0] - b.c.key[0]);
+        const plain = singles.find(o => !isJ(o.c)), one = singles.find(o => isJ(o.c));
+        const odds = o => o.r > 0 ? ` (about ${Math.round(o.r * 100)}% someone beats it${wantLead >= 0.5 ? ', worth it for the lead' : ''})` : '';
+        if (plain) return { play: plain.c, why: `An opponent is making a run: your ${lc(E.describe(plain.c))} ${plain.r > 0 ? 'likely' : 'surely'} holds${odds(plain)}, so your joker bomb stays whole.` };
+        if (one) return { play: one.c, why: `An opponent is making a run: your ${E.describe(one.c)} ${one.r > 0 ? 'likely' : 'surely'} holds${odds(one)}, so it takes the trick and keeps your other joker.` };
+        // Otherwise a single could be beaten and let them finish: fall through to the bomb.
+      }
+      const kept = cands.filter(c => !isJ(c));
+      if (kept.length || target) cands = kept;
+    }
+
     // win immediately
     const out = cands.find(c => c.n === hand.length);
     if (out) return { play: out, why: 'Plays out your last cards to win.' };
@@ -665,8 +680,6 @@ const AI = (() => {
       }
       return Math.max(-1, Math.min(1, v * 0.4));
     };
-    // How likely do I think I am to go out myself? (0 to 1; aggressive players believe it more readily.)
-    const ownOut = Math.max(0, Math.min(1, (rc.max + 1.5 - myCost) / (rc.max + 1.5 - rc.sure) + 0.2 * aggr));
 
     if (!target) {
       // Leading. Danger: next opponent nearly out → avoid singles/pairs they could finish on.
@@ -810,11 +823,15 @@ const AI = (() => {
       // its face cards (3333 is not "four low 3s"): block with a non-bomb that very likely holds, and bomb only if
       // none does. Exception (Vincent): bomb when it leaves just one lead, so I take the trick and go out.
       const risk = c => oppAfter.filter(s => ctx.counts[s] <= 2).reduce((t, s) => t + finishChance(c, ctx.counts[s]), 0);
-      const safeRisk = 0.1 + 0.05 * aggr; // 5% (Rock) to 15% (Maniac)
+      // Here being beaten means the opponent goes OUT, not just a lost lead, so the ceiling doesn't rise for a bot
+      // that wants the lead (part 23): 5% (Rock) to 15% (Maniac) for everyone.
+      const safeRisk = 0.1 + 0.05 * aggr;
       const opts = scored.map(x => ({ ...x, r: risk(x.c), b: E.isBomb(x.c) ? 1 : 0 }));
       const outBomb = opts.filter(o => o.b && o.r <= safeRisk && plan(removeCards(hand, o.c.cards)).length <= 1)
         .sort((a, b) => a.r - b.r || a.cost - b.cost)[0];
-      const safeNb = opts.filter(o => !o.b && o.r <= safeRisk).sort((a, b) => a.cost - b.cost || b.c.key[0] - a.c.key[0])[0];
+      // A helper doesn't need the lead: block with the cheapest, lowest card that holds. A bot trying to win (wantLead)
+      // prefers the higher one, which more surely holds against everyone and gives it the lead to shed.
+      const safeNb = opts.filter(o => !o.b && o.r <= safeRisk).sort((a, b) => a.cost - b.cost || (wantLead >= 0.5 ? b.c.key[0] - a.c.key[0] : a.c.key[0] - b.c.key[0]))[0];
       const rest = opts.slice().sort((a, b) => a.r - b.r || a.b - b.b || b.c.key[0] - a.c.key[0]);
       const pick = outBomb || safeNb || rest[0];
       if (outBomb) return { play: pick.c, why: 'An opponent is nearly out: bomb, then lead your last play to go out.' };
@@ -822,7 +839,7 @@ const AI = (() => {
       const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it, even if it breaks up your hand.`
         : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it, even if it breaks up your hand.`;
       return { play: pick.c, why: pick.b ? whyBlock.replace(/: .*/, ': bomb to stop them.')
-        : pick.r > 0 ? whyBlock.replace(/: .*/, `: block with your ${E.describe(pick.c).toLowerCase()}; it very likely holds, so keep your bomb.`) : whyBlock };
+        : pick.r > 0 ? whyBlock.replace(/: .*/, `: block with your ${lc(E.describe(pick.c))}; it very likely holds, so keep your bomb.`) : whyBlock };
     }
 
     // Big bidder holding the trick: never hand them the lead.
