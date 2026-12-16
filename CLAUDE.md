@@ -72,8 +72,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - 5-card hands, chance you can make one (1M deals; 17 cards / 22 cards with 5 middle): straight 73% / 92%, full house 87% / 99%,
   four + one 25% / 56%, five of a kind (bomb) 3% / 11%; poker-only: flush 98%, straight flush 4%.
   Without breaking a bomb: straight 68%, full house 76%. So with 2 decks a full house is commoner than a straight:
-  by rarity the straight should beat the full house (app: straight < full house < four + one). Vincent to decide.
+  by rarity the straight should beat the full house (app: straight < full house < four + one).
+  Part 16: Vincent decided to keep the poker order as it is.
 
 ## Next (part 17)
-Vincent's call on the 5-card ranking (straight vs full house, still open). Per-bot win rates: sim in ~10k batches if wanted.
+Per-bot win rates: sim in ~10k batches if wanted.
 Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
