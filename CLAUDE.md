@@ -30,7 +30,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | game.js | One hand's state machine: deal, bid, kitty, play, score. |
 | play.js | Play vs bots: table UI, game flow (`start`), seating (5 of the bots drawn each game), scores (`botScores` by name, `botRounds` grid), developer tools (`devRefresh`, `showWhy`, undo). |
 | replay-table.js | Full replay on the real table (shares PlayMode state through a bridge object). |
-| history.js | Saved games, game codes (`LL1-…`), summary replay viewer. |
+| history.js | Saved games, game codes (`LL2-…`, old `LL1-…` still load), summary replay viewer. |
 | helper.js | Live game helper for real games (enter your hand, track cards, advice). |
 | app.js | Home screen, ⚙ Options, Bots menu. |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
@@ -84,6 +84,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   non-bomb) when a nearly-out opponent (≤2 cards, can match the size) plays before the trick returns. 300-game sims: no anomalies.
   Open idea: bias look-ahead deals by bids (a big bidder's hidden hand is stronger than random).
   Headless code replay script pattern: see part 19 (fromCode sliced from history.js with Engine passed in, Game.create then set hands/kitty).
+- v1.94 (part 20b): LL2- game codes in history.js (`toCode` writes LL2-, `toCode1` keeps LL1-, `fromCode` reads both).
+  Bit-packed: deal as base-7 owner per card id (BigInt, 304 bits), middle order as a permutation, bids (6-bit count; Vincent's
+  game had 16 bids), scores as signed varints, names as an index into the append-only `NAMES` list (else text), time in minutes.
+  A play: 1 bit "seat = next in turn order with cards" (else 3 bits), 1 bit pass, then count-1 and each card's index in the
+  player's current hand (ids ascending, kitty already split), sized to the hand. Vincent's code 759 -> 218 chars; 306 codes
+  (300 sim + his) average 604 -> 182, all round-trip field for field. tools/sim.js now slices `toCode1` (still writes LL1-).
+  Possible later: deal as a ranked permutation instead of base 7 (~-10 chars), not worth it yet.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 20: 10k-game sim (v1.93, look-ahead 24 deals, 6 of 8 bots per game, seeds 101-105/201-205)
@@ -93,14 +100,6 @@ Landlords win 47.6% at bid 3, 51.1% at 4, 48.1% at 5, 56.9% at 6; 501 auto-wins 
 Anomalies: none except teammate bombs, 151 in 10k games (6 went out on it). A 300-game rerun logging `why`: mostly "opponent
 with 1 card could go out: bomb to stop them" on a teammate's low single (open: cover with the top non-bomb single instead when
 it can't be beaten), or look-ahead ~100% wins. Run took ~35 min on 2 workers (5x1000 batches each, ~7 min per 1000 per core).
-
-## Next: shorter game codes (Vincent asked, part 20)
-Vincent's code is 759 chars (LL1: 1 byte per card id, seat byte on every play, pass = 2 bytes, names as text).
-Prototype (/tmp, not kept) measured ~230 chars with a bit-packed LL2-: deal as owner per card id (0-5 seat, 6 middle) packed
-base 7 (304 bits), passes 1 bit, a play = 1 bit + (count-1) in 5 bits + each card's index in the player's sorted current hand
-(apply the kitty split before the plays), seat implied by turn order, scores recomputed instead of stored, time in minutes.
-Further: names as a bot-list index when they match the defaults (~-40 chars), index bits sized to hand length -> ~160-190.
-Keep decoding LL1- for old codes; write LL2-. Check every play round-trips (sim codes + Vincent's) before release.
 
 ## Part 15 findings
 - Sim speed: ~80 ms/game with look-ahead off, ~290 ms with 24 look-ahead deals (2 cores). 100k games ≈ 65 min look-ahead off.

@@ -23,7 +23,7 @@ const profile = b => ({ style: b.style, aggr: (b.level - 5) / 5 });
 
 // Game-code encoder lifted out of history.js so codes match the app exactly.
 const h = src('history.js');
-const toCode = new Function(h.slice(h.indexOf("const PFX = 'LL1-'"), h.indexOf('function fromCode')) + 'return toCode;')();
+const toCode = new Function(h.slice(h.indexOf("const PFX = 'LL1-'"), h.indexOf('function fromCode')) + 'return toCode1;')();
 
 const { Engine, AI, Game } = new Function('module', src('engine.js') + '\n' + src('ai.js') + '\n' + src('game.js') + '\nreturn { Engine, AI, Game };')({});
 // Look-ahead: fixed deal count instead of a time budget, so results don't depend on machine speed.

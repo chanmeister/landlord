@@ -29,7 +29,7 @@ const History = (() => {
   // Game codes: a whole game packed into a short text code (LL1-...). Card ids 0..107 are the same in every
   // copy of the app (Engine.buildDeck), so each card is one byte. Paste a code into Load to watch the replay.
   const PFX = 'LL1-', NUL = 255;
-  function toCode(r) {
+  function toCode1(r) {
     const b = [], u8 = v => b.push(v & 255), u16 = v => { u8(v >> 8); u8(v); }, u32 = v => { u16(v >>> 16); u16(v & 65535); };
     const nul = v => u8(v == null ? NUL : v);
     u8(1); u16(r.gameNo || 0); u32(Math.floor((r.when || 0) / 1000)); u8(r.dir === -1 ? 0 : 1); u8(r.firstBidder);
@@ -46,7 +46,8 @@ const History = (() => {
   }
   function fromCode(code) {
     const t = String(code).replace(/\s+/g, '');
-    if (!t.startsWith(PFX)) throw new Error('That isn\'t a Landlord game code. Codes start with LL1-.');
+    if (t.startsWith(PFX2)) return fromCode2(t);
+    if (!t.startsWith(PFX)) throw new Error('That isn\'t a Landlord game code. Codes start with LL2- (or LL1-).');
     let bin; try { bin = atob(t.slice(PFX.length).replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { throw new Error('The code is damaged. Check it was copied in full.'); }
     let o = 0;
     const u8 = () => { if (o >= bin.length) throw new Error('The code is cut short. Check it was copied in full.'); return bin.charCodeAt(o++); };
@@ -70,6 +71,82 @@ const History = (() => {
     if (ids.length !== 108 || new Set(ids).size !== 108) throw new Error('The code is damaged: the cards don\'t add up to two decks.');
     return r;
   }
+  // LL2- codes (v1.94): bit-packed, ~4x shorter than LL1-. Deal = owner of each card id (seats 0-5, 6 = middle) in base 7,
+  // middle order as a permutation, plays as indexes into the player's current hand (ids ascending) with the seat implied by
+  // turn order (1 bit) unless it differs. NAMES is append-only: never reorder it, or old codes decode with the wrong names.
+  const PFX2 = 'LL2-', NAMES = ['You', 'May', 'Jono', 'Chucky', 'Maz', 'Brenda', 'Mandy', 'Nick', 'Alice'];
+  const bitsFor = n => (n <= 1 ? 0 : Math.ceil(Math.log2(n)));
+  const b64 = bytes => { let s = ''; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  function nextSeat(prev, dir, hands) { for (let i = 1; i <= 6; i++) { const s = ((prev + dir * i) % 6 + 6) % 6; if (hands[s].length) return s; } return prev; }
+  function toCode2(r) {
+    const bits = [], w = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(Math.floor(v / 2 ** i) % 2); };
+    const vint = v => { do { w(v % 16, 4); v = Math.floor(v / 16); w(v ? 1 : 0, 1); } while (v); };
+    const svint = v => { w(v < 0 ? 1 : 0, 1); vint(Math.abs(v)); };
+    w(2, 4); vint(r.gameNo || 0); w(Math.floor((r.when || 0) / 60000) % 2 ** 26, 26); w(r.dir === -1 ? 0 : 1, 1); w(r.firstBidder, 3);
+    for (const n of r.names) {
+      const i = NAMES.indexOf(n); w(i < 0 ? 15 : i, 4);
+      if (i < 0) { const t = new TextEncoder().encode(String(n)).slice(0, 40); w(t.length, 6); t.forEach(x => w(x, 8)); }
+    }
+    const own = new Array(108).fill(6); r.hands.forEach((hd, s) => hd.forEach(c => { own[c.id] = s; }));
+    let big = 0n; for (let id = 107; id >= 0; id--) big = big * 7n + BigInt(own[id]);
+    for (let i = 303; i >= 0; i--) bits.push(Number((big >> BigInt(i)) & 1n));
+    const left = r.kitty.map(c => c.id).sort((a, b) => a - b); r.kitty.forEach(c => { const i = left.indexOf(c.id); w(i, bitsFor(left.length)); left.splice(i, 1); });
+    w(r.bids.length, 6); r.bids.forEach(x => { w(x.seat, 3); w(x.amount || 0, 3); });
+    const nul = v => w(v == null ? 7 : v, 3);
+    nul(r.bidder); nul(r.partner); w(r.highBid || 0, 3); w(r.k == null ? 3 : r.k, 3); nul(r.winner); w(r.autoWin ? 1 : 0, 1);
+    for (let s = 0; s < 6; s++) svint(r.scores[s] || 0);
+    const hands = r.hands.map(hd => hd.map(c => c.id));
+    if (r.plays.length) { hands[r.bidder].push(...r.kitty.slice(0, r.k).map(c => c.id)); hands[r.partner].push(...r.kitty.slice(r.k).map(c => c.id)); }
+    hands.forEach(hd => hd.sort((a, b) => a - b));
+    w(r.plays.length, 11); let prev = null;
+    for (const p of r.plays) {
+      const exp = prev == null ? r.bidder : nextSeat(prev, r.dir === -1 ? -1 : 1, hands);
+      if (p.seat === exp) w(1, 1); else { w(0, 1); w(p.seat, 3); }
+      prev = p.seat;
+      if (!p.ids) { w(1, 1); continue; }
+      const hd = hands[p.seat]; w(0, 1); w(p.ids.length - 1, bitsFor(hd.length));
+      p.ids.slice().sort((a, b) => a - b).forEach(id => { const i = hd.indexOf(id); w(i, bitsFor(hd.length)); hd.splice(i, 1); });
+    }
+    const bytes = []; for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = v * 2 + (bits[i + j] || 0); bytes.push(v); }
+    return PFX2 + b64(bytes);
+  }
+  function fromCode2(t) {
+    let bin; try { bin = atob(t.slice(PFX2.length).replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { throw new Error('The code is damaged. Check it was copied in full.'); }
+    let o = 0; const nb = bin.length * 8;
+    const bit = () => { if (o >= nb) throw new Error('The code is cut short. Check it was copied in full.'); const v = (bin.charCodeAt(o >> 3) >> (7 - (o & 7))) & 1; o++; return v; };
+    const rd = n => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
+    const vint = () => { let v = 0, m = 1, more; do { v += rd(4) * m; m *= 16; more = bit(); } while (more); return v; };
+    const svint = () => { const neg = bit(), v = vint(); return neg ? -v : v; };
+    if (rd(4) !== 2) throw new Error('This code is from a newer version of the app.');
+    const deck = Engine.buildDeck(), card = id => { if (!deck[id]) throw new Error('The code is damaged.'); return { id, p: deck[id].p, suit: deck[id].suit }; };
+    const r = { gameNo: vint(), when: rd(26) * 60000, imported: true };
+    r.dir = bit() ? 1 : -1; r.firstBidder = rd(3);
+    r.names = []; for (let s = 0; s < 6; s++) { const i = rd(4); if (i < 15) { if (!NAMES[i]) throw new Error('The code is damaged.'); r.names.push(NAMES[i]); continue; } const n = rd(6), a = new Uint8Array(n); for (let k = 0; k < n; k++) a[k] = rd(8); r.names.push(new TextDecoder().decode(a)); }
+    let big = 0n; for (let i = 0; i < 304; i++) big = (big << 1n) | BigInt(bit());
+    const hands = [[], [], [], [], [], []], mid = [];
+    for (let id = 0; id < 108; id++) { const s = Number(big % 7n); big /= 7n; (s === 6 ? mid : hands[s]).push(id); }
+    if (big !== 0n || mid.length !== 6 || hands.some(h => h.length !== 17)) throw new Error('The code is damaged: the cards don\'t add up to two decks.');
+    r.kitty = []; while (mid.length) { const i = rd(bitsFor(mid.length)); if (i >= mid.length) throw new Error('The code is damaged.'); r.kitty.push(card(mid.splice(i, 1)[0])); }
+    r.hands = hands.map(hd => Engine.sortCards(hd.map(card)));
+    { const n = rd(6); r.bids = []; for (let k = 0; k < n; k++) { const seat = rd(3); r.bids.push({ seat, amount: rd(3) }); } }
+    const nul = () => { const v = rd(3); return v === 7 ? null : v; };
+    r.bidder = nul(); r.partner = nul(); r.highBid = rd(3); r.k = rd(3); r.winner = nul(); r.autoWin = !!bit();
+    r.scores = {}; for (let s = 0; s < 6; s++) r.scores[s] = svint();
+    const n = rd(11); r.plays = [];
+    if (n) { if (r.bidder == null || r.partner == null) throw new Error('The code is damaged.'); hands[r.bidder].push(...r.kitty.slice(0, r.k).map(c => c.id)); hands[r.partner].push(...r.kitty.slice(r.k).map(c => c.id)); }
+    hands.forEach(hd => hd.sort((a, b) => a - b));
+    let prev = null;
+    for (let k = 0; k < n; k++) {
+      const seat = bit() ? (prev == null ? r.bidder : nextSeat(prev, r.dir, hands)) : rd(3); prev = seat;
+      if (seat > 5) throw new Error('The code is damaged.');
+      if (bit()) { r.plays.push({ seat, ids: null }); continue; }
+      const hd = hands[seat], m = rd(bitsFor(hd.length)) + 1, ids = [];
+      for (let j = 0; j < m; j++) { const i = rd(bitsFor(hd.length)); if (i >= hd.length) throw new Error('The code is damaged.'); ids.push(hd.splice(i, 1)[0]); }
+      r.plays.push({ seat, ids });
+    }
+    if (nb - o >= 8) throw new Error('The code is damaged.');
+    return r;
+  }
   // Trick number at replay step n (null before the first lead). A trick ends after 5 passes in a row.
   function trickAt(steps, n) {
     let trick = 0, passes = 0, fresh = true;
@@ -86,7 +163,8 @@ const History = (() => {
     for (let n = i + dir; n > 0 && n < steps.length; n += dir) if (isLead(n)) return n;
     return dir < 0 ? 0 : steps.length - 1;
   }
-  return { save, list, clear, toCode, fromCode, trickAt, trickStep };
+  const toCode = r => toCode2(r);
+  return { save, list, clear, toCode, toCode1, fromCode, trickAt, trickStep };
 })();
 
 const Replay = (() => {
@@ -306,7 +384,7 @@ const Replay = (() => {
   }
 
   function loadModal() {
-    const box = h('textarea', { class: 'codebox', rows: 5, spellcheck: false, placeholder: 'Paste a game code (LL1-…)' });
+    const box = h('textarea', { class: 'codebox', rows: 5, spellcheck: false, placeholder: 'Paste a game code (LL2-…)' });
     const err = h('p', { class: 'sub', style: 'color:#ff9a8f;margin:6px 0 0;min-height:1em' });
     let m;
     const go = () => {
