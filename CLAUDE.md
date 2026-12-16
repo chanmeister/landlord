@@ -93,6 +93,28 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Possible later: deal as a ranked permutation instead of base 7 (~-10 chars), not worth it yet.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
+## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; to fix in part 21)
+Position: Chucky (bidder, bid 5, took 5) 15 cards 44444 55 66 77 88 10 Q; Nick (partner) 1 card Q; May (tenant) 3 K; Mandy (tenant)
+3333 9 10 KK A 2; order May > Chucky > Mandy > Jono > Nick. 3 jokers and four 2s already played.
+May led single 3, Chucky passed, Mandy bombed 3333 ("opponent with 1 card could go out: bomb to stop them").
+1. Bomb value: never value a bomb as its face cards (3333 is NOT "four low 3s to shed"). A bomb beats any single joker, so it is
+   worth more than a joker. Mandy should block with her top non-bomb single (the 2) and hope Nick has no joker (1 unseen).
+   General: when blocking a nearly-out opponent, use the highest non-bomb that very likely holds; bomb only if nothing else can.
+2. "You can't win with a single 3" = you can't win with your lowest card: it can only be shed by winning a trick and leading it.
+   May leading the 3 was RIGHT, but for that reason, not because "your K takes the lead back" (that why text is wrong).
+   Leading small hoping a medium/high single (e.g. K) wins the lead back doesn't work with singles: someone almost always has a
+   joker or 2. Count a single K (or A) as a winner only near the end when higher singles (jokers, 2s, As) are known gone.
+3. Core strategy: plan how to WIN tricks so you can lead your lowest cards. Never rely on the player before you to feed you low
+   cards; that only happens if they are a tenant teammate AND see you're racing AND can win a trick AND can lead low enough.
+4. Chucky should have shed his lowest single (the 10) on May's 3: an opponent tenant (Mandy) sits between him and Nick, so he
+   should assume she will defend with her highest single anyway. Shedding costs nothing; if she can't defend, Nick still goes out.
+   Rule: a landlord whose partner is nearly out, with an opponent acting between them, sheds its lowest true single (not from a
+   pair/bomb/set) instead of passing, unless its own play would block the partner.
+Replay script for this kind of check: /tmp/why.js pattern (engine+ai+game+history in new Function with stubs Store/PlayMode/
+document/window{addEventListener}/UI; Game.create, set hands/kitty, placeBid each bid, applyKitty(k), Game.play each, build ctx
+like tools/sim.js line ~68, AI.choosePlay(ctx,{lookAhead:false}) for `why`). To find a game: make a sim copy that pushes
+toCode(rec) for every game (tools/sim.js keeps only 5 samples per anomaly kind).
+
 ## Part 20: 10k-game sim (v1.93, look-ahead 24 deals, 6 of 8 bots per game, seeds 101-105/201-205)
 Pts/game: Brenda +0.16, Nick +0.15, Mandy +0.14, Alice +0.13, Maz +0.07, May +0.02, Jono -0.11, Chucky -0.50.
 Bid win %: Mandy 99 (92 bids), Brenda 89 (132), May 86 (157), Nick 60 (811), Alice 55, Maz 54, Jono 50 (2317), Chucky 44 (3821).
