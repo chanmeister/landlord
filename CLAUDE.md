@@ -72,6 +72,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Race shed on a teammate's trick never uses a 2/joker. Why texts fixed ("looks like they're racing", "a high play is on the table",
   guardWho by seat). Sims: no new anomalies; landlord win rate 46.6% → 47.3% over 600 hands (no change).
   Test harness pattern: build ctx by hand (see part 18: hand/order/counts/history/maxBid) and call `AI.choosePlay(ctx,{lookAhead:false})`.
+- v1.91 (part 18, Vincent): teammate-next shed may lead a plain triple and never breaks a set (play cost ≤ baseCost + 0.3):
+  with 333 QQ it leads 333 or QQ, never 33 or a single 3 (that leaves a lone 3 to shed). Note: the planner may put a 3 into
+  A-2-3-4-5-6, so 33 out of 333 is fine when the third 3 goes into a straight.
 - Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 15 findings

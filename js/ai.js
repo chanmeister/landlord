@@ -711,8 +711,9 @@ const AI = (() => {
       // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
       // before the landlord; if they are, they can shed a low card of their own on it.
       if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && minOpp > 2) {
-        // Singles and pairs only: a bigger hand gets no cover from a teammate and suits a landlord's bomb + 1.
-        const low = pool.filter(x => !control(x.c) && x.c.n <= 2 && x.c.key[0] <= 11)
+        // Singles, pairs or a plain triple: a 5-card hand suits a landlord's bomb + 1. Never break a set to do it
+        // (33 out of 333 leaves a lone 3 that still has to be shed).
+        const low = pool.filter(x => !control(x.c) && (x.c.n <= 2 || x.c.type === 'triple') && x.c.key[0] <= 11 && x.cost <= baseCost + 0.3)
           .map(x => ({ ...x, l: x.cost + x.c.key[0] * 0.15 + 0.6 * shapeAdj(x.c.n) })).sort((a, b) => a.l - b.l)[0];
         if (low) return { play: low.c, why: 'A teammate plays next: get rid of your low cards. They can cover it before the landlords.' };
       }
