@@ -111,13 +111,18 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   aborts the step (epoch) before the cancel, so the middle stayed at opacity 0 and later plays showed a label with no cards.
   Dev options only mattered because 🧠 notes make you step by hand. Fix: `setCenter` cancels any animations on #centerCards.
   Repro: /tmp/rp3.py (Playwright, slider to a step before a trick end, Forward, poll for a running opacity-0 animation, click).
+- v1.99 (part 25, code bug SOLVED: not an app bug): Vincent's PC copy of the LL2 code had lost 4 underscores (`__` -> `_` x2,
+  `Q__w` -> `Qw`; something on the way from phone to PC treated `__` as bold). His fresh copy loads (115 plays, all legal, re-encodes
+  identically). Fix: `toCode` now writes `LL3-` = the LL2 bit body with `.` in place of `_`, plus a 2-char checksum (FNV-1a mod 3844,
+  letters/digits only so a code never ends in '.'), checked before decoding ("This code was changed while it was copied…").
+  `fromCode` reads LL3/LL2/LL1, accepts `_` for `.` and `…` for `...`. Tests (/tmp/t/ll3test.js, sim records via a sim.js copy
+  that keeps every rec and rebuilds bidder/partner/winner with Game): 281 sim games round-trip, 0 codes with `_`; 2000 one-char
+  damages: 1999 caught by the checksum, 1 by the decoder. Vincent's game in LL3:
+  LL3-JanJILGAgXVF-rn2nL9ggLKzVkfw0sKmrHuFsIbazD-kInI1dyMMdwrIkElHU7YGMGQgxBQG6Bk0xk0wc4oAAOc.8UaIkT.8ILwlUE.f.AEB38G..A0CQf.8IvBGuErwlH.wBwXB0FwH.wwjEf.CDfC1SoiREf.AMBBX.wgvwiMXuYDf.wQ..wf.BC..QAAqg
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## Part 24 to-do (Vincent's requests from 17 Dec, carried over from part 23)
-1. Code bug: LL2-JanJILGAgXVF-rn2nL9ggLKzVkfw0sKmrHuFsIbazD-kInI1dyMMdwrIkElHU7YGMGQgxBQG6Bk0xk0wc4oAAOc_8UaIkT_8ILwlUE_f_AEB38G_A0CQf_8IvBGuErwlH_wBwXB0FwH_wwjEf_CDfC1SoiREf_AMBBX_wgvwiMXuYDf_wQwf_BC_QAA
-   fails in fromCode2 (current code, headless): first 26 plays decode, play 27 seat 3 (18 cards) index 26 out of range, so the
-   bitstream drifts earlier (suspect "next seat with cards" after someone is out, or kitty split). Vincent says it loads on 2 phones: ask how.
-   Find where toCode2/fromCode2 disagree, add a round-trip test over many sim games, fix (old codes must still load).
+## To-do (from 17 Dec; part 26 next: item 2, then 6)
+1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. Same game, once it loads: Maz (level 7) didn't bid with two bombs; Brenda didn't play one joker and keep a joker bomb.
 3. Bid weighting (Vincent): 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.

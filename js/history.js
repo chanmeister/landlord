@@ -46,8 +46,13 @@ const History = (() => {
   }
   function fromCode(code) {
     const t = String(code).replace(/\s+/g, '');
+    if (t.startsWith(PFX3)) { // LL3- = LL2- body with '.' for '_' (chat apps eat '__' as bold) + 2-char checksum, checked first
+      const u = t.slice(PFX3.length).replace(/_/g, '.').replace(/…/g, '...'), body = u.slice(0, -2);
+      if (u.length < 3 || sum2(body) !== u.slice(-2)) throw new Error('This code was changed while it was copied: some characters are missing or different. Copy it again straight from the app (🔗 › Copy).');
+      return fromCode2(PFX2 + body);
+    }
     if (t.startsWith(PFX2)) return fromCode2(t);
-    if (!t.startsWith(PFX)) throw new Error('That isn\'t a Landlord game code. Codes start with LL2- (or LL1-).');
+    if (!t.startsWith(PFX)) throw new Error('That isn\'t a Landlord game code. Codes start with LL3- (or LL2-, LL1-).');
     let bin; try { bin = atob(t.slice(PFX.length).replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { throw new Error('The code is damaged. Check it was copied in full.'); }
     let o = 0;
     const u8 = () => { if (o >= bin.length) throw new Error('The code is cut short. Check it was copied in full.'); return bin.charCodeAt(o++); };
@@ -75,6 +80,9 @@ const History = (() => {
   // middle order as a permutation, plays as indexes into the player's current hand (ids ascending) with the seat implied by
   // turn order (1 bit) unless it differs. NAMES is append-only: never reorder it, or old codes decode with the wrong names.
   const PFX2 = 'LL2-', NAMES = ['You', 'May', 'Jono', 'Chucky', 'Maz', 'Brenda', 'Mandy', 'Nick', 'Alice'];
+  const PFX3 = 'LL3-', B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.';
+  // FNV-1a checksum of the code text as 2 letters/digits (3844 values), so a code never ends in '.' (looks like a full stop).
+  const sum2 = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } x %= 3844; return B64[Math.floor(x / 62)] + B64[x % 62]; };
   const bitsFor = n => (n <= 1 ? 0 : Math.ceil(Math.log2(n)));
   const b64 = bytes => { let s = ''; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   function nextSeat(prev, dir, hands) { for (let i = 1; i <= 6; i++) { const s = ((prev + dir * i) % 6 + 6) % 6; if (hands[s].length) return s; } return prev; }
@@ -108,10 +116,11 @@ const History = (() => {
       p.ids.slice().sort((a, b) => a - b).forEach(id => { const i = hd.indexOf(id); w(i, bitsFor(hd.length)); hd.splice(i, 1); });
     }
     const bytes = []; for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = v * 2 + (bits[i + j] || 0); bytes.push(v); }
-    return PFX2 + b64(bytes);
+    const body = b64(bytes).replace(/_/g, '.');
+    return PFX3 + body + sum2(body);
   }
   function fromCode2(t) {
-    let bin; try { bin = atob(t.slice(PFX2.length).replace(/-/g, '+').replace(/_/g, '/')); } catch (e) { throw new Error('The code is damaged. Check it was copied in full.'); }
+    let bin; try { bin = atob(t.slice(PFX2.length).replace(/-/g, '+').replace(/[_.]/g, '/')); } catch (e) { throw new Error('The code is damaged. Check it was copied in full.'); }
     let o = 0; const nb = bin.length * 8;
     const bit = () => { if (o >= nb) throw new Error('The code is cut short. Check it was copied in full.'); const v = (bin.charCodeAt(o >> 3) >> (7 - (o & 7))) & 1; o++; return v; };
     const rd = n => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
@@ -384,7 +393,7 @@ const Replay = (() => {
   }
 
   function loadModal() {
-    const box = h('textarea', { class: 'codebox', rows: 5, spellcheck: false, placeholder: 'Paste a game code (LL2-…)' });
+    const box = h('textarea', { class: 'codebox', rows: 5, spellcheck: false, placeholder: 'Paste a game code (LL3-…)' });
     const err = h('p', { class: 'sub', style: 'color:#ff9a8f;margin:6px 0 0;min-height:1em' });
     let m;
     const go = () => {

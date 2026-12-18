@@ -18,7 +18,7 @@ It's an installable web app that also works offline.
 - **Play vs bots:** 8 bots with their own names, styles (defender, balanced, racer) and aggression levels (0 Rock … 10 Maniac).
   5 of them are drawn at random each game, or you can choose them. Scores carry over for everyone.
 - **Hint:** suggests a play from your hand, with the reason.
-- **History:** every game is saved. Replay it on the table, or share it as a short game code (`LL2-…`).
+- **History:** every game is saved. Replay it on the table, or share it as a short game code (`LL3-…`).
 - **Developer options:** see the bots' hands and reasoning, play a saved deal again, undo a trick.
 - **Export / Import:** back up all your saved data, or move it to another device.
 - 🚧 **Live game helper** (in progress): enter your hand in a real game to track cards and get advice.
