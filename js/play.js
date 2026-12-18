@@ -343,6 +343,8 @@ const PlayMode = (() => {
 
   function setCenter(combo, seat) {
     const cc = $('#centerCards'); cc.innerHTML = '';
+    // A trick-end fade cut short (Forward/Pause/Undo during it) would leave the middle invisible.
+    cc.getAnimations().forEach(a => a.cancel());
     if (!combo) { $('#centerLabel').textContent = ''; return; }
     for (const c of Engine.sortCards(combo.cards)) cc.append(cardEl(c, 'md'));
     $('#centerLabel').textContent = `${names()[seat]}: ${Engine.describe(combo)}`;

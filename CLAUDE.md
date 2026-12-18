@@ -106,6 +106,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   seed 7, same gamble rolls): 2 plays differ, 0 extra bombs. Teammate bombs not going out vary 1-6 per 300 games by seed
   in both versions (game divergence, all from the v1.95 block). Tests: /tmp/t/single.js pattern (hand-built ctx).
   Possible later: a helper passing a block to a teammate who acts before the finisher.
+- v1.98 (part 24, replay bug FIXED, the "Open bug" from part 18): the trick-end fade on `#centerCards` (fill 'forwards', play.js
+  and replay-table.js) is cancelled only after `wait(300)`; pressing Forward / ▶❚❚ / ⏩ (or Undo in a live game) in that 0.3 s
+  aborts the step (epoch) before the cancel, so the middle stayed at opacity 0 and later plays showed a label with no cards.
+  Dev options only mattered because 🧠 notes make you step by hand. Fix: `setCenter` cancels any animations on #centerCards.
+  Repro: /tmp/rp3.py (Playwright, slider to a step before a trick end, Forward, poll for a running opacity-0 animation, click).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Part 24 to-do (Vincent's requests from 17 Dec, carried over from part 23)
@@ -123,7 +128,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 6. Mandy overtakes teammates "to defend": LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o
    (decodes fine). She defended a 3-pair run against the small landlord who likely couldn't beat it, and took Vincent's trick when he
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
-7. Replay bug (Open bug below): Vincent has a 33 s screen capture; ask him to attach it in part 24 (it was in part 23's chat).
+7. Replay bug: fixed in v1.98 (see Log).
 8. Bug Report button: options sent to Vincent (save on device / copy / share sheet or email / GitHub issue; suggested save + share).
    Mid-game code = toCode on the in-progress rec. Wait for his pick.
 
@@ -180,7 +185,7 @@ it can't be beaten), or look-ahead ~100% wins. Run took ~35 min on 2 workers (5x
   by rarity the straight should beat the full house (app: straight < full house < four + one).
   Part 16: Vincent decided to keep the poker order as it is.
 
-## Open bug (reported end of part 18, not reproduced)
+## Open bug (reported end of part 18): FIXED in v1.98, kept for history
 Vincent: replaying a game by code, turned on Developer options mid-replay, then played cards stopped showing in the middle.
 Tried (400x800 portrait, table replay, sim code): toggling via ⚙ Options (all dev sub-options on), Forward, ▶ Play: cards
 render and are visible. Still to try: landscape, summary replay mode, his own code/device, toggling while a play animates,
