@@ -571,6 +571,37 @@ const AI = (() => {
       }
     }
     const raceRead = s => Math.min(1, (raceEv[s] || 0) + (ctx.counts[s] <= 8 ? (9 - ctx.counts[s]) * 0.08 : 0));
+    // Threat (part 28, Vincent): a sliding 0-1 read of how likely an opponent goes out this trick or next, not a card cutoff.
+    // Base = part 23b sim odds with the lead (5 cards ~ as dangerous as 2). Without the lead it drops a lot. For 3-8 cards
+    // the shape they'd finish on is read from EVIDENCE: they led/followed that size (+), passed on it (-), and many tricks
+    // of that size already gone (-: fewer and weaker left). A big bidder's hidden hand counts as stronger.
+    const shapeEv = {}, sizeGone = {}, bombsBy = {};
+    {
+      let size = 0, passes = 0;
+      for (const e of ctx.history || []) {
+        if (e.ps) {
+          const n = e.ps.length, led = size === 0;
+          if (led) { size = n; sizeGone[n] = (sizeGone[n] || 0) + 1; }
+          shapeEv[e.seat + ':' + n] = (shapeEv[e.seat + ':' + n] || 0) + (led ? 0.35 : 0.2);
+          if ((n >= 4 && e.ps.every(p => p === e.ps[0])) || (n >= 2 && e.ps.every(p => p >= 16))) bombsBy[e.seat] = (bombsBy[e.seat] || 0) + 1;
+          passes = 0;
+        } else {
+          if (size >= 3) shapeEv[e.seat + ':' + size] = (shapeEv[e.seat + ':' + size] || 0) - 0.3;
+          if (++passes >= 5) { size = 0; passes = 0; }
+        }
+      }
+    }
+    const THR = [0, 1, 0.55, 0.45, 0.3, 0.55, 0.4, 0.25, 0.17];
+    const threat = (s, hasLead) => {
+      const n = ctx.counts[s];
+      if (!n) return 0;
+      let t = n < THR.length ? THR[n] : Math.max(0.02, 0.17 - (n - 8) * 0.03);
+      if (n >= 3) t *= Math.max(0.3, Math.min(1.5, 1 + (shapeEv[s + ':' + n] || 0) - 0.07 * (sizeGone[n] || 0)));
+      if (ctx.teamOf(s) === 'T' && n >= 2) t *= 0.85;
+      if (s === ctx.bidder && (maxBid[s] || 0) >= 5) t *= 1.15;
+      if (!hasLead) t *= 0.6;
+      return Math.min(1, t);
+    };
     // Race thresholds were tuned on the plain (no card counting) hand value, so measure that here.
     const myCost = handCost(hand);
     const rc = pf.style === 'racer' ? { max: 6, sure: 3.5, edge: 0.2 } : pf.style === 'defender' ? { max: 4.5, sure: 2.2, edge: 1.1 } : { max: 5, sure: 2.5, edge: 0.8 };
@@ -920,7 +951,18 @@ const AI = (() => {
     }
 
     const racerHolds = ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] <= 10 && raceRead(lastSeat) >= 0.55 + 0.2 * aggr + (race ? 0.2 : 0);
-    const danger = ctx.counts[lastSeat] <= 4 || minOpp <= 3 || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
+    // Danger (part 28): the threat read of whoever holds this trick (they lead next) or of any opponent, against a bar
+    // set by aggression. Vincent: if my teammates have already spent their bombs I'm more the defender (lower bar); if I'm
+    // racing and a teammate acting after me on this trick has more cards and bombs unspent, they can defend better (higher bar).
+    const holdThr = ctx.teamOf(lastSeat) !== myTeam ? threat(lastSeat, true) : 0;
+    const anyThr = Math.max(0, ...opponents.map(s => threat(s, false)));
+    const mates = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) === myTeam);
+    const matesSpent = mates.some(s => bombsBy[s]);
+    const li = ctx.order.indexOf(lastSeat);
+    const mateBetter = (race || wantLead >= 0.5) && ctx.order.slice(0, li < 0 ? ctx.order.length : li)
+      .some(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > hand.length && !bombsBy[s]);
+    const dBar = 0.3 + 0.1 * aggr - (matesSpent ? 0.08 : 0) + (mateBetter ? 0.15 : 0);
+    const danger = holdThr >= dBar || anyThr >= dBar || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
     const racingOnly = racerHolds && ctx.counts[lastSeat] > 4 && minOpp > 3; // racing read, not a low card count
     const nonBomb = scored.filter(x => !E.isBomb(x.c));
     const bombs = scored.filter(x => E.isBomb(x.c));

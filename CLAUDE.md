@@ -137,14 +137,24 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (8 cards) and racing read -> pass; her early KK on Jono's 10 10 (fc 1 vs Chucky, 20 cards) unchanged. `looks(s)` fixes
   "You looks" (human seat now "Your teammate looks"). Sims (look-ahead off) old/new: seed 7 landlords 49.5 -> 42.4%, seed 11
   48.7 -> 47.7%, 0 illegal/errors, teammate bombs not out 6/6 -> 6/0. Replay script: /tmp/t/rp.js <codefile> <name|all> [repo].
+- v2.03 (part 28, to-do item 4 step 1): ai.js `threat(s, hasLead)` (0-1, after `raceRead`): base = part 23b odds by cards
+  (THR = [0,1,.55,.45,.3,.55,.4,.25,.17], then -0.03/card), x shape evidence for 3+ cards (`shapeEv` seat:size: lead +0.35,
+  follow +0.2, pass on a 3+ trick -0.3; minus 0.07 per trick of that size gone (`sizeGone`), clamp 0.3-1.5), x0.85 tenant,
+  x1.15 bidder at 5+, x0.6 without the lead. `bombsBy` counts bombs each seat played. Only `danger` (follow section) uses it so
+  far: holdThr (trick holder, with lead) or anyThr (any opponent, no lead) >= dBar = 0.3 + 0.1*aggr, -0.08 if a teammate
+  already bombed (I'm more the defender), +0.15 if I'm racing/wantLead and a teammate acting after me on this trick has more
+  cards and no bomb spent (they defend better). Old cutoff was holder <= 4 cards or minOpp <= 3.
+  Sims 300 games look-ahead off old/new: seed 7 landlords 43.3 -> 40.3%, seed 11 48.0 -> 51.0% (noise), 0 illegal/errors,
+  bombs 395 -> 408 / 365 -> 440 (more defence on 5-6 card holders), teammate bombs not out 6 -> 3 / 0 -> 2.
+  Hand-built tests (/tmp/t/thr.js) kept hitting earlier branches (big bid, guard, free single); not a good harness for this.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 29 next: BUILD item 4 as agreed in "Part 28: nearly-out strategy" below; then 3 or 5)
+## To-do (from 17 Dec; part 29 next: item 4 steps 2-3 (see "Part 28: nearly-out strategy"), then 3 or 5)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
-4. STRATEGY AGREED in part 28 (section below), build in part 29. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
+4. Step 1 DONE in v2.03 (threat read + danger). Next: steps 2-3 in the Part 28 section. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
 5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
    pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
@@ -172,6 +182,9 @@ Defence (Vincent: "depends on the situation and past play") weighs, not a fixed 
 - Am I trying to finish (race/ownOut/wantLead) or are they? A racer keeps its stoppers for its own finish; a helper spends.
 - Then pick the cheapest play that likely holds (high non-bomb before a bomb), with the bot's aggr setting how high a threat
   it lets through. Leading: avoid the sizes the top threat can finish on, weighted by threat.
+Steps left (v2.03 did step 1: `threat` + `danger`): 2) block section (~"finishers", <=2 only) and quickPlay block
+(~466): use threat incl. 5/6-card finishes over the trick (canFinishOver only knows single/pair); 3) leading (~720/733 `minOpp`,
+~325, ~455): avoid sizes the top threat can finish on, weighted by threat; leadReason text. Then replace remaining minOpp cutoffs.
 Test plan: hand-built ctx cases (5-card opponent with/without many 5-card tricks gone, teammate after with/without bombs left),
 then 300-game sims seeds 7/11 old/new (illegal/errors, landlord %, teammate bombs not out), and the finstats.js n=5 row.
 
