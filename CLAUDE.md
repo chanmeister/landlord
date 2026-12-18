@@ -161,16 +161,25 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   v2.03's `threat()` is removed; its teammates-spent idea (`bombsBy`/matesSpent) lives on in `nearThr`. Sims 300 games (look-ahead off) old/new: seed 7 landlords 42.4 -> 48.3%, seed 11 47.7 -> 49.1%,
   0 illegal/errors, teammate bombs not out 6/0 -> 4/1. Hand tests: /tmp/t/th.js (A-D: 5-card bidder holds, bomb-only with/without
   mate after, leading into a 5-card bidder with/without many 5s gone).
+- v2.05 (part 30, to-do item 5, joker pair both ways): ai.js `splitJokers(hand)` (only while playing, view set): with 2-3 jokers,
+  split them into single plays when every joker single is a sure single winner, the bomb plan has fewer controls (winners + bombs)
+  than losers - 1, and `bombOutChance()` (hypergeometric: any opponent holding 4+ of an unseen rank, or 2 unseen jokers) <=
+  0.12 + 0.12*aggr (+0.06 if 3+ leads short). `plan(hand, noSplit)` memo key gets `|s`; `greedyPlan({splitJ})` takes each joker as
+  a single (else the pair step re-pairs them into a joker bomb). The existing `spare` filter (v2.00) then lets joker singles be
+  played; choosePlay overrides the why ("No bomb can still be out ... two single winners than as one bomb"). Bidding/kitty keep the bomb.
+  Tests /tmp/t/jk.js: A split (no bomb out, 5 losers) takes a landlord's 2 with RJ; B bombs ~24% out keeps; C 2 losers keeps.
+  Sims 300 games look-ahead off old/new: 0 illegal/errors, landlords (excl. auto-wins) seed 7 48.3 -> 46.9%, seed 11 49.1 -> 48.6%,
+  teammate bombs not out 4/1 -> 4/4 (normal 1-6 range). Seed 7: 48 single-joker plays from 2-joker hands, 8 by the new split.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 30 next: item 3 or 5, or Vincent's games against v2.04)
+## To-do (from 17 Dec; part 31 next: item 3, or Vincent's games against v2.05)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
 4. DONE in v2.04 (see Log); check Vincent's games. Was: Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
-5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
+5. DONE in v2.05 (see Log). Was: Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
    pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
 6. DONE in v2.02 (see Log). Mandy overtakes teammates "to defend": LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o
    (decodes fine). She defended a 3-pair run against the small landlord who likely couldn't beat it, and took Vincent's trick when he

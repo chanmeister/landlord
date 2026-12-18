@@ -6,11 +6,12 @@ const AI = (() => {
   // Best split of a hand into plays: try the greedy split, a version that lets 4-of-a-kind be broken up,
   // and versions that take each possible straight first (2 levels deep). Keep whichever costs least.
   const planMemo = new Map();
-  function plan(hand) {
-    const key = hand.map(c => c.p).sort((a, b) => a - b).join(',');
+  function plan(hand, noSplit) {
+    const sj = !noSplit && splitJokers(hand);
+    const key = hand.map(c => c.p).sort((a, b) => a - b).join(',') + (sj ? '|s' : '');
     let hit = planMemo.get(key);
     if (!hit) {
-      hit = bestPlan(E.sortCards(hand), 2).map(c => c.cards.map(x => x.p));
+      hit = bestPlan(E.sortCards(hand), 2, sj).map(c => c.cards.map(x => x.p));
       if (planMemo.size > 5000) planMemo.clear();
       planMemo.set(key, hit);
     }
@@ -36,7 +37,7 @@ const AI = (() => {
     }
     // The unseen cards as a pretend hand (up to 4 of each), to ask "could anything out there beat this?"
     const fake = []; for (const p of E.ALL_POWERS) for (let i = 0; i < Math.min(u[p], 4); i++) fake.push({ p, id: 'u' + p + '_' + i, suit: '' });
-    return { u, opps, counts: ctx.counts, passed, fake, memo: new Map(), gamble: gambleNow(ctx) };
+    return { u, opps, counts: ctx.counts, passed, fake, memo: new Map(), gamble: gambleNow(ctx), aggr: profOf(ctx.profile).aggr };
   }
   // Could any unseen cards make a (non-bomb) play that beats c?
   function unseenCanBeat(c) {
@@ -64,6 +65,41 @@ const AI = (() => {
     return view.opps.every(s => view.counts[s] < c.n ||
       (view.passed[s] || []).some(t => t.type === c.type && t.n === c.n && !E.beats(t, c))); // c is at least as high as what they passed on
   }
+  // Part 30 (Vincent, to-do 5): two jokers needn't stay a joker bomb. As a bomb they are one sure trick that also beats
+  // bombs; as two singles they are two tricks, so two leads to shed losers, but a bomb can still beat either one.
+  // Split when (a) each joker single is a sure single winner, (b) the hand is short of leads: the bomb plan has fewer
+  // controls (winners + bombs) than losers - 1, and (c) a bomb in an opponent's hand looks unlikely (aggressive bots
+  // accept more risk). Only while playing (view known); bidding and kitty keep the bomb.
+  function bombOutChance() {
+    if (!view) return 1;
+    if (view.bombOut != null) return view.bombOut;
+    const N = Math.max(1, E.ALL_POWERS.reduce((t, p) => t + view.u[p], 0));
+    const ks = view.opps.map(s => view.counts[s]);
+    // chance one k-card hand holds >= need of the u unseen copies (hypergeometric, u small)
+    const ch = (n, r) => { if (r < 0 || r > n) return 0; let v = 1; for (let i = 0; i < r; i++) v = v * (n - i) / (i + 1); return v; };
+    const atLeast = (u, need, k) => { let pr = 0; for (let j = need; j <= Math.min(u, k); j++) pr += ch(u, j) * ch(N - u, k - j) / ch(N, k); return pr; };
+    let none = 1;
+    for (const p of E.ALL_POWERS) {
+      if (p >= 16 || view.u[p] < 4) continue;
+      for (const k of ks) none *= 1 - atLeast(view.u[p], 4, k);
+    }
+    const uj = view.u[E.BJ] + view.u[E.RJ];
+    if (uj >= 2) for (const k of ks) none *= 1 - atLeast(uj, 2, k);
+    return (view.bombOut = 1 - none);
+  }
+  function splitJokers(hand) {
+    if (!view) return false;
+    const js = hand.filter(c => c.p >= 16);
+    if (js.length < 2 || js.length > 3 || hand.length <= js.length) return false;
+    const sg = c => E.classify([c]);
+    if (!js.every(c => isWinner(sg(c)))) return false;
+    const bp = plan(hand, true);
+    const ctl = bp.filter(c => E.isBomb(c) || isWinner(c)).length;
+    const losers = bp.length - ctl;
+    if (ctl >= losers - 1) return false; // enough leads already: keep the bomb
+    const a = view.aggr || 0;
+    return bombOutChance() <= 0.12 + 0.12 * a + (losers - ctl >= 3 ? 0.06 : 0);
+  }
   function planCost(pl) {
     let cost = 0;
     for (const c of pl) {
@@ -77,23 +113,23 @@ const AI = (() => {
     }
     return cost;
   }
-  function bestPlan(hand, depth) {
-    let best = greedyPlan(hand), bc = planCost(best);
+  function bestPlan(hand, depth, sj) {
+    let best = greedyPlan(hand, { splitJ: sj }), bc = planCost(best);
     const consider = pl => { const c = planCost(pl); if (c < bc - 1e-9) { best = pl; bc = c; } };
     const g0 = E.groups(hand);
-    if (Object.keys(g0).some(p => p < 16 && g0[p].length >= 4)) consider(greedyPlan(hand, { keepBombs: false }));
+    if (Object.keys(g0).some(p => p < 16 && g0[p].length >= 4)) consider(greedyPlan(hand, { keepBombs: false, splitJ: sj }));
     if (depth > 0) {
       for (const r of E.runs(g0, 1, 5)) {
         if (r.filter(p => g0[p].length === 1).length < 1) continue; // a straight should soak up at least one loose card
         const cards = r.map(p => g0[p][0]);
         const ids = new Set(cards.map(c => c.id));
-        consider([E.classify(cards), ...bestPlan(hand.filter(c => !ids.has(c.id)), depth - 1)]);
+        consider([E.classify(cards), ...bestPlan(hand.filter(c => !ids.has(c.id)), depth - 1, sj)]);
       }
     }
     return best;
   }
 
-  function greedyPlan(hand, { keepBombs = true } = {}) {
+  function greedyPlan(hand, { keepBombs = true, splitJ = false } = {}) {
     let rest = E.sortCards(hand);
     const out = [];
     const take = cards => {
@@ -105,7 +141,8 @@ const AI = (() => {
     let g = E.groups(rest);
     // joker bomb
     const bj = g[E.BJ] || [], rj = g[E.RJ] || [];
-    if (bj.length + rj.length >= 2) take([...rj, ...bj].slice(0, 2));
+    if (splitJ) for (const j of [...rj, ...bj]) take([j]); // two singles (part 30), never re-paired below
+    else if (bj.length + rj.length >= 2) take([...rj, ...bj].slice(0, 2));
     // bombs (keep whole)
     g = E.groups(rest);
     for (const p of Object.keys(g).map(Number)) if (p < 16 && g[p].length >= (keepBombs ? 4 : 5)) take(g[p]);
@@ -302,6 +339,10 @@ const AI = (() => {
     view = buildView(ctx); lastScored = null;
     try {
       const r = choosePlayInner(ctx);
+      // Part 30: say so when a joker goes as a single because the bomb was split.
+      if (r && r.play && r.play.type === 'single' && r.play.key[0] >= 16 && !/joker/i.test(r.why || '') &&
+          ctx.hand.filter(c => c.p >= 16).length >= 2 && splitJokers(ctx.hand))
+        r.why = `${bombOutChance() < 0.005 ? 'No bomb can still be out' : `A bomb out there looks unlikely (about ${Math.max(1, Math.round(bombOutChance() * 100))}%)`} and you need more leads than you have, so your jokers work better as two single winners than as one bomb: one joker takes this, the other stays for another trick.`;
       if (opts.lookAhead === false || !LOOK.on) return weakFirst(ctx, r);
       return weakFirst(ctx, lookAhead(ctx, r, lastScored, opts) || r);
     } finally { view = null; }
