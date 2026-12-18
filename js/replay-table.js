@@ -12,7 +12,7 @@ function PlayReplay(T) {
     epoch++;
     document.querySelectorAll('.flyer').forEach(e => e.remove());
     const steps = [{ t: 'start' }, { t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b }))];
-    if (!rec.autoWin) steps.push({ t: 'reveal' }, { t: 'kitty' }, ...rec.plays.map(p => ({ t: 'play', ...p })));
+    if (!rec.autoWin && rec.bidder != null) steps.push({ t: 'reveal' }, { t: 'kitty' }, ...rec.plays.map(p => ({ t: 'play', ...p })));
     steps.push({ t: 'end' });
     rp = { rec, opts, steps, i: 0, applied: -1, clean: false, playing: false, loop: 0, speed: 1, quiet: false, dealt: false, trickTo: null };
     nameOverride = rec.names.slice(); gameNo = rec.gameNo;
@@ -66,6 +66,7 @@ function PlayReplay(T) {
   }
   function endLabel() {
     const nm = names(), r = rp.rec, lWin = r.winner === r.bidder || r.winner === r.partner;
+    if (r.winner == null && !r.autoWin) return '🐞 The game stopped here (bug report)';
     return r.autoWin ? `Everyone passed · ${nm[r.bidder]} & ${nm[r.partner]} win automatically at 2`
       : `${lWin ? '👑 Landlords win' : '🏠 Tenants win'} · ${nm[r.winner]} went out first`;
   }

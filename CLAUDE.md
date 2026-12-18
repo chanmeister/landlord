@@ -179,9 +179,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   56.3 -> 46.3%, at 5 53 -> 46%, at 6 39 -> 48% (18/25 hands, too few); 0 illegal/errors, teammate bombs not out 4/4 -> 3/2.
   Not tested by hand-built ctx. A/B sim setup: copy js/ to /tmp/old with HEAD's ai.js, sim.js copy with `const JS = '/tmp/old'`
   placed in tools/ (it requires relative paths), then sim-summary.js "Bid" rows.
+- v2.07 (part 32, to-do item 8, Vincent): in-game ? (Rules) button replaced by 🐞 Report a bug (play.js `bugModal`; Rules still on
+  home). Builds a rec from the live `g` like History.save (not stored), `History.toCode` -> LL3 code, optional note; 💾 Save (.txt
+  download), 📋 Copy, 📤 Share (navigator.share, falls back to copy). Text: "Landlord bug report (vX, game N, play K)" + note + code.
+  Unfinished recs replay: replay-table.js / history.js skip reveal/kitty/plays while `bidder == null`; end label "🐞 The game
+  stopped here (bug report)" when winner is null. Tested (Playwright): codes from bidding and 25 plays in round-trip, both replays, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 32 next: Vincent's games against v2.06, or item 8)
+## To-do (from 17 Dec; part 33 next: Vincent's games / bug reports against v2.07, or part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -194,8 +199,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    (decodes fine). She defended a 3-pair run against the small landlord who likely couldn't beat it, and took Vincent's trick when he
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
 7. Replay bug: fixed in v1.98 (see Log).
-8. Bug Report button: options sent to Vincent (save on device / copy / share sheet or email / GitHub issue; suggested save + share).
-   Mid-game code = toCode on the in-progress rec. Wait for his pick.
+8. DONE in v2.07 (see Log): 🐞 Bug Report button (save / copy / share), replacing the in-game ? button.
 
 ## Part 28: nearly-out strategy (agreed with Vincent, 19 Dec; build in part 29)
 Today: fixed cutoffs in ai.js (grep `minOpp <=`, `oppMin <=`, `counts[...] <= 2/3/4`): ~325 weak lead, ~382/455 size avoid,

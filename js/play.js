@@ -27,6 +27,45 @@ const PlayMode = (() => {
   const alive = ep => ep === epoch;
 
   /* ---------- Layout ---------- */
+  // 🐞 Bug report: the game so far as a code (History.toCode works on an unfinished game), plus a note.
+  function bugModal() {
+    if (!g || !g.initialHands) { UI.toast('Start a game first'); return; }
+    const strip = c => ({ id: c.id, p: c.p, suit: c.suit });
+    const rec = {
+      gameNo, when: Date.now(), names: names().slice(), dir: g.dir, firstBidder: g.firstBidder,
+      hands: g.initialHands.map(x => x.map(strip)), kitty: g.kitty.map(strip),
+      bids: g.bids.map(b => ({ seat: b.seat, amount: b.amount })), bidder: g.bidder, partner: g.partner, highBid: g.highBid,
+      k: g.kittyKeep ? g.kittyKeep.bidder.length : 3,
+      plays: (g.played || []).map(e => ({ seat: e.seat, ids: e.combo ? e.combo.cards.map(c => c.id) : null })),
+      winner: g.winner == null ? null : g.winner, scores: Object.assign({}, g.scores || {}), autoWin: !!g.autoWin,
+    };
+    let code; try { code = History.toCode(rec); } catch (e) { UI.toast('Could not make a code for this game'); return; }
+    const note = h('textarea', { class: 'codebox', rows: 3, placeholder: 'What went wrong? (optional)' });
+    const text = () => `Landlord bug report (v${APP_VERSION}, game ${gameNo}, play ${rec.plays.length})\n` +
+      (note.value.trim() ? note.value.trim() + '\n' : '') + code;
+    const copy = async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(text()); ok = true; } catch (e) {}
+      UI.toast(ok ? 'Bug report copied' : 'Could not copy: use Save');
+    };
+    const save = () => {
+      const a = h('a', { href: URL.createObjectURL(new Blob([text()], { type: 'text/plain' })), download: `landlord-bug-game${gameNo}.txt` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      UI.toast('Bug report saved');
+    };
+    const share = async () => {
+      if (!navigator.share) return copy();
+      try { await navigator.share({ title: 'Landlord bug report', text: text() }); } catch (e) { if (e && e.name !== 'AbortError') copy(); }
+    };
+    let m;
+    m = UI.modal([h('h2', {}, '🐞 Report a bug'),
+      h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'This sends the game so far as a code, so the bots\' choices can be replayed. Add a note about what looked wrong.'),
+      note,
+      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
+        h('button', { class: 'btn', onclick: save }, '💾 Save'), h('button', { class: 'btn', onclick: copy }, '📋 Copy'),
+        h('button', { class: 'btn gold', onclick: share }, '📤 Share'))]);
+  }
+
   function build() {
     const scr = $('#play');
     scr.innerHTML = '';
@@ -44,7 +83,7 @@ const PlayMode = (() => {
       h('button', { class: 'icon-btn', onclick: trackerModal, 'aria-label': 'Card tracker' }, '🃏'),
       h('button', { class: 'icon-btn', onclick: scoresModal, 'aria-label': 'Scores' }, '🏆'),
       h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊'),
-      h('button', { class: 'icon-btn', onclick: UI.rulesModal, 'aria-label': 'Rules' }, '?'),
+      h('button', { class: 'icon-btn', onclick: bugModal, 'aria-label': 'Report a bug', title: 'Report a bug' }, '🐞'),
       h('button', { class: 'icon-btn', onclick: () => App.optionsModal(), 'aria-label': 'Options' }, '⚙'),
       FullScreen.button());
     const table = h('div', { id: 'table' },

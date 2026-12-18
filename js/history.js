@@ -184,7 +184,7 @@ const Replay = (() => {
   const teamOf = s => (s === rec.bidder || s === rec.partner) ? 'L' : 'T';
 
   function buildSteps() {
-    steps = rec.autoWin ? [{ t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b })), { t: 'end' }]
+    steps = rec.autoWin || rec.bidder == null ? [{ t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b })), { t: 'end' }]
       : [{ t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b })), { t: 'kitty' }, ...rec.plays.map(p => ({ t: 'play', ...p })), { t: 'end' }];
   }
 
@@ -222,7 +222,7 @@ const Replay = (() => {
           if (st.passes >= 5) { st.label = `${rec.names[s.seat]} passes · ${rec.names[st.lastSeat]} takes the trick`; st.trick = null; st.passes = 0; st.newTrick = true; }
         }
       }
-      if (s.t === 'end') st.label = rec.autoWin ? `Everyone passed · ${rec.names[rec.bidder]} & ${rec.names[rec.partner]} win automatically at 2`
+      if (s.t === 'end') st.label = rec.winner == null && !rec.autoWin ? '🐞 The game stopped here (bug report)' : rec.autoWin ? `Everyone passed · ${rec.names[rec.bidder]} & ${rec.names[rec.partner]} win automatically at 2`
         : `${rec.names[rec.winner]} is out · ${teamOf(rec.winner) === 'L' ? 'Landlords' : 'Tenants'} win`;
     }
     st.active = steps[n].seat;
