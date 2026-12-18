@@ -562,6 +562,11 @@ const AI = (() => {
     // A big bidder (5+) needs extra attention: guard against them harder.
     const bigBid = ctx.bidder != null && ctx.teamOf(ctx.bidder) !== myTeam && (maxBid[ctx.bidder] || 0) >= 5;
     if (guard === 1 && bigBid) guard = 1.5;
+    // Part 31 (Vincent): defence slides with the winning bid. A 3 is cheap: some tenants barely defend it (aggressive
+    // ones least). At 6-7 tenants defend hardest: bomb early, never let a landlord lead. bidDef 0 (bid 3) .. 1 (bid 7).
+    const winBid = ctx.bidder != null ? (maxBid[ctx.bidder] || 3) : 3;
+    const bidDef = myTeam === 'T' ? Math.max(0, Math.min(1, (winBid - 3) / 4)) : 0;
+    if (myTeam === 'T' && guard) guard *= 0.8 + 0.5 * bidDef - 0.2 * Math.max(0, aggr) * (1 - bidDef);
     // Card counting: what's left unseen (not in my hand, not played yet).
     const seenCm = {}; for (const p of ctx.seen || []) seenCm[p] = (seenCm[p] || 0) + 1;
     const mineCm = E.countMap(hand);
@@ -712,7 +717,7 @@ const AI = (() => {
     // How high a threat a bot lets through: cautious bots defend sooner, aggressive ones (and racers) keep going.
     // Teammates who have already spent bombs (public play) leave me more the defender: lower bar (merged from the first part 29 build).
     const matesSpent = Object.keys(ctx.counts).map(Number).some(s => s !== ctx.me && ctx.teamOf(s) === myTeam && bombsBy[s]);
-    const nearThr = 0.3 + 0.1 * aggr + (race ? 0.1 : 0) - (matesSpent ? 0.08 : 0);
+    const nearThr = 0.3 + 0.1 * aggr + (race ? 0.1 : 0) - (matesSpent ? 0.08 : 0) + (myTeam === 'T' ? 0.05 - 0.15 * bidDef : 0);
     const nearOut = s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0 && (ctx.counts[s] <= 2 || outIfLead(s) >= nearThr);
     const nearSeats = opponents.filter(nearOut);
     const nearN = nearSeats.length ? Math.min(...nearSeats.map(s => ctx.counts[s])) : 99; // replaces minOpp in the danger checks
@@ -994,13 +999,18 @@ const AI = (() => {
     }
 
     // Big bidder holding the trick: never hand them the lead.
-    if (bigBid && lastSeat === ctx.bidder) {
+    // Part 31: at 6-7 this covers either landlord, and the bar for spending 2s/jokers/bombs rises with the bid.
+    const lordHolds = myTeam === 'T' && ctx.teamOf(lastSeat) !== myTeam;
+    if ((bigBid && lastSeat === ctx.bidder) || (lordHolds && winBid >= 6)) {
       const fa = ctx.order.filter(s => ctx.teamOf(s) === myTeam);
-      // Cheapest play that takes the lead; keep 2s/jokers back unless the bidder is getting low.
-      const nb = scored.filter(x => !E.isBomb(x.c) && x.cost <= baseCost + 1.5 && (x.c.key[0] < 15 || ctx.counts[ctx.bidder] <= 8))[0];
-      if (nb) return { play: nb.c, why: `The bidder bid ${maxBid[ctx.bidder]}: don't let them take the lead.` };
-      const bm = scored.find(x => E.isBomb(x.c) && (x.c.type !== 'jokerbomb' || ctx.counts[ctx.bidder] <= 8));
-      if (bm && (holdBombs ? ctx.counts[ctx.bidder] <= 4 : (!fa.length || ctx.counts[ctx.bidder] <= 12))) return { play: bm.c, why: `The bidder bid ${maxBid[ctx.bidder]}: bomb so they can't take control.` };
+      const lc0 = ctx.counts[lastSeat], who = lastSeat === ctx.bidder ? 'The bidder' : 'Their partner';
+      // Cheapest play that takes the lead; keep 2s/jokers back unless the landlord is getting low or the bid is 6-7.
+      const nb = scored.filter(x => !E.isBomb(x.c) && x.cost <= baseCost + 1 + bidDef && (x.c.key[0] < 15 || lc0 <= 8 || bidDef >= 0.75))[0];
+      const whyB = lastSeat === ctx.bidder ? `The bidder bid ${winBid}` : `The landlords bid ${winBid}`;
+      if (nb) return { play: nb.c, why: `${whyB}: don't let ${lastSeat === ctx.bidder ? 'them' : 'either landlord'} take the lead.` };
+      const bm = scored.find(x => E.isBomb(x.c) && (x.c.type !== 'jokerbomb' || lc0 <= 8 || bidDef >= 0.75));
+      const bombBar = holdBombs ? 4 + 6 * bidDef : 8 + 8 * bidDef; // bid 7: cautious bomb under 10 cards, others nearly always
+      if (bm && ((!holdBombs && !fa.length) || lc0 <= bombBar)) return { play: bm.c, why: `${whyB}: bomb early so ${who.toLowerCase()} can't take control.` };
     }
     // Helper: a landlord holds the trick. Take it back (high if needed) so the tenants get the lead and I can
     // feed the runner, rather than leaving it to teammates after me.

@@ -170,12 +170,21 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Tests /tmp/t/jk.js: A split (no bomb out, 5 losers) takes a landlord's 2 with RJ; B bombs ~24% out keeps; C 2 losers keeps.
   Sims 300 games look-ahead off old/new: 0 illegal/errors, landlords (excl. auto-wins) seed 7 48.3 -> 46.9%, seed 11 49.1 -> 48.6%,
   teammate bombs not out 4/1 -> 4/4 (normal 1-6 range). Seed 7: 48 single-joker plays from 2-joker hands, 8 by the new split.
+- v2.06 (part 31, to-do item 3, defence by bid size): ai.js `winBid` (maxBid[bidder], default 3) and `bidDef` = (winBid-3)/4 clamped
+  0-1, tenants only. guard *= 0.8 + 0.5*bidDef - 0.2*max(0,aggr)*(1-bidDef) (bid 3: Maniac 0.6, Rock 0.8; bid 7: 1.3). nearThr
+  += 0.05 - 0.15*bidDef (bid 3 lets more through, 7 defends sooner). The big-bidder branch ("never hand them the lead") now also
+  fires when either landlord holds the trick at 6-7; nb cost <= baseCost + 1 + bidDef; 2s/jokers allowed at bidDef >= 0.75;
+  bomb bar = cards <= 4 + 6*bidDef (cautious) / 8 + 8*bidDef (others), was 4 / 12. Why texts "The landlords bid 7: bomb early...".
+  Sims 300 games look-ahead off old/new, seeds 7+11 pooled (games diverge, noisy): landlords win at 3 43.7 -> 47.4%, at 4
+  56.3 -> 46.3%, at 5 53 -> 46%, at 6 39 -> 48% (18/25 hands, too few); 0 illegal/errors, teammate bombs not out 4/4 -> 3/2.
+  Not tested by hand-built ctx. A/B sim setup: copy js/ to /tmp/old with HEAD's ai.js, sim.js copy with `const JS = '/tmp/old'`
+  placed in tools/ (it requires relative paths), then sim-summary.js "Bid" rows.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 31 next: item 3, or Vincent's games against v2.05)
+## To-do (from 17 Dec; part 32 next: Vincent's games against v2.06, or item 8)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
-3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
+3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
 4. DONE in v2.04 (see Log); check Vincent's games. Was: Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
