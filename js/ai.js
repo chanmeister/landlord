@@ -571,37 +571,6 @@ const AI = (() => {
       }
     }
     const raceRead = s => Math.min(1, (raceEv[s] || 0) + (ctx.counts[s] <= 8 ? (9 - ctx.counts[s]) * 0.08 : 0));
-    // Threat (part 28, Vincent): a sliding 0-1 read of how likely an opponent goes out this trick or next, not a card cutoff.
-    // Base = part 23b sim odds with the lead (5 cards ~ as dangerous as 2). Without the lead it drops a lot. For 3-8 cards
-    // the shape they'd finish on is read from EVIDENCE: they led/followed that size (+), passed on it (-), and many tricks
-    // of that size already gone (-: fewer and weaker left). A big bidder's hidden hand counts as stronger.
-    const shapeEv = {}, sizeGone = {}, bombsBy = {};
-    {
-      let size = 0, passes = 0;
-      for (const e of ctx.history || []) {
-        if (e.ps) {
-          const n = e.ps.length, led = size === 0;
-          if (led) { size = n; sizeGone[n] = (sizeGone[n] || 0) + 1; }
-          shapeEv[e.seat + ':' + n] = (shapeEv[e.seat + ':' + n] || 0) + (led ? 0.35 : 0.2);
-          if ((n >= 4 && e.ps.every(p => p === e.ps[0])) || (n >= 2 && e.ps.every(p => p >= 16))) bombsBy[e.seat] = (bombsBy[e.seat] || 0) + 1;
-          passes = 0;
-        } else {
-          if (size >= 3) shapeEv[e.seat + ':' + size] = (shapeEv[e.seat + ':' + size] || 0) - 0.3;
-          if (++passes >= 5) { size = 0; passes = 0; }
-        }
-      }
-    }
-    const THR = [0, 1, 0.55, 0.45, 0.3, 0.55, 0.4, 0.25, 0.17];
-    const threat = (s, hasLead) => {
-      const n = ctx.counts[s];
-      if (!n) return 0;
-      let t = n < THR.length ? THR[n] : Math.max(0.02, 0.17 - (n - 8) * 0.03);
-      if (n >= 3) t *= Math.max(0.3, Math.min(1.5, 1 + (shapeEv[s + ':' + n] || 0) - 0.07 * (sizeGone[n] || 0)));
-      if (ctx.teamOf(s) === 'T' && n >= 2) t *= 0.85;
-      if (s === ctx.bidder && (maxBid[s] || 0) >= 5) t *= 1.15;
-      if (!hasLead) t *= 0.6;
-      return Math.min(1, t);
-    };
     // Race thresholds were tuned on the plain (no card counting) hand value, so measure that here.
     const myCost = handCost(hand);
     const rc = pf.style === 'racer' ? { max: 6, sure: 3.5, edge: 0.2 } : pf.style === 'defender' ? { max: 4.5, sure: 2.2, edge: 1.1 } : { max: 5, sure: 2.5, edge: 0.8 };
@@ -661,13 +630,83 @@ const AI = (() => {
       }
       return hit / N;
     };
+    // Nearly-out read (part 29, agreed with Vincent in part 28): a sliding 0-1 chance that an opponent goes out if they
+    // get the lead, instead of fixed "2 or 3 cards" cutoffs. Base: sim stats (CLAUDE.md Part 23b; with the lead a
+    // landlord on 5 cards is as likely out as on 2). Shape evidence: many plays of the size they'd finish on already
+    // gone (high ones count more) = fewer left for them; leading/following that size raises it, passing lowers it.
+    // A big bidder's hidden hand is stronger; a player who never bid is weaker.
+    const OUT_L = [0, 1, 0.56, 0.48, 0.35, 0.62, 0.42, 0.28, 0.21, 0.12, 0.08], OUT_T = [0, 1, 0.5, 0.34, 0.18, 0.46, 0.36, 0.22, 0.13, 0.08, 0.05];
+    const sizeEv = {}, sizePlayed = {}, bombsBy = {};
+    {
+      let n = 0, holder = null, passes = 0;
+      const ev = (seat, k, v) => { const m = sizeEv[seat] || (sizeEv[seat] = {}); m[k] = (m[k] || 0) + v; };
+      for (const e of ctx.history || []) {
+        if (e.ps) {
+          const bomb = (e.ps.length >= 4 && e.ps.every(p => p === e.ps[0])) || (e.ps.length === 2 && e.ps.every(p => p >= 16));
+          const k = e.ps.length;
+          if (bomb) bombsBy[e.seat] = (bombsBy[e.seat] || 0) + 1;
+          if (!bomb) sizePlayed[k] = (sizePlayed[k] || 0) + (Math.max(...e.ps) >= 12 ? 1.5 : 1);
+          if (!n) { n = k; if (!bomb) ev(e.seat, k, 0.15); } else if (!bomb && k === n) ev(e.seat, k, 0.08);
+          holder = e.seat; passes = 0;
+        } else {
+          if (n && holder != null && ctx.teamOf(holder) !== ctx.teamOf(e.seat)) ev(e.seat, n, -0.12);
+          if (++passes >= 5) { n = 0; passes = 0; holder = null; }
+        }
+      }
+    }
+    const outIfLead = s => {
+      const k = ctx.counts[s];
+      if (!k) return 0;
+      if (k === 1) return 1;
+      const tab = ctx.teamOf(s) === 'T' ? OUT_T : OUT_L;
+      let v = tab[Math.min(k, 10)] * (k > 10 ? Math.pow(0.6, k - 10) : 1);
+      if (k >= 3) {
+        v *= Math.max(0.5, 1 - 0.04 * (sizePlayed[k] || 0));
+        v *= Math.max(0.5, Math.min(1.4, 1 + ((sizeEv[s] || {})[k] || 0)));
+      }
+      const b = maxBid[s];
+      if (s === ctx.bidder && b >= 5) v *= 1 + 0.08 * (b - 4); else if (b === 0) v *= 0.9;
+      return Math.min(1, v);
+    };
+    // How high a threat a bot lets through: cautious bots defend sooner, aggressive ones (and racers) keep going.
+    // Teammates who have already spent bombs (public play) leave me more the defender: lower bar (merged from the first part 29 build).
+    const matesSpent = Object.keys(ctx.counts).map(Number).some(s => s !== ctx.me && ctx.teamOf(s) === myTeam && bombsBy[s]);
+    const nearThr = 0.3 + 0.1 * aggr + (race ? 0.1 : 0) - (matesSpent ? 0.08 : 0);
+    const nearOut = s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0 && (ctx.counts[s] <= 2 || outIfLead(s) >= nearThr);
+    const nearSeats = opponents.filter(nearOut);
+    const nearN = nearSeats.length ? Math.min(...nearSeats.map(s => ctx.counts[s])) : 99; // replaces minOpp in the danger checks
+    const topThreat = nearSeats.slice().sort((a, b) => outIfLead(b) - outIfLead(a))[0];
+    // Given a k-card player holds a hand they can play all at once, the chance it beats c (seeded deals, like followChance).
+    const condBeat = (c, k, N = 80) => {
+      const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < unseen(p); i++) pool.push(p);
+      if (pool.length < k) return 0;
+      let st = (pool.length * 2654435761 + c.key[0] * 97 + k) >>> 0;
+      const rnd = () => { st = (Math.imul(st, 1103515245) + 12345) >>> 0; return st / 4294967296; };
+      let made = 0, beat = 0;
+      for (let d = 0; d < N * 4 && made < N; d++) {
+        for (let i = 0; i < k; i++) { const j = i + Math.floor(rnd() * (pool.length - i)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+        const h = pool.slice(0, k).map((p, i) => ({ p, id: 'q' + i, suit: '' }));
+        const cl = E.classify(h); if (!cl) continue;
+        made++; if (E.beats(cl, c)) beat++;
+      }
+      return made ? beat / made : 0;
+    };
+    // Chance opponent s goes out over c on this trick: 1-2 cards by counted cards (finishChance), 3+ cards by the
+    // read that they hold one finishing play times the chance it beats c.
+    const finishProb = (c, s) => {
+      const k = ctx.counts[s];
+      if (!c || !k) return 0;
+      if (k <= 2) return finishChance(c, k);
+      if (E.isBomb(c) || c.n !== k) return 0;
+      return outIfLead(s) * condBeat(c, k);
+    };
     // Joker bomb vs one joker: normally keep the pair together. But if an opponent is making a run
     // (down to 3 cards or fewer) on a single, and nothing else in my hand beats it, one joker may take
     // the trick and still leave the other joker in hand, so play one joker before the whole bomb.
     const jokers = hand.filter(c => c.p >= 16).length;
     if (jokers >= 2 && hand.length > 2) {
       const isJ = c => c.type === 'single' && c.key[0] >= 16;
-      const oppLow = opponents.some(s => ctx.counts[s] > 0 && ctx.counts[s] <= 3);
+      const oppLow = nearSeats.length > 0;
       if (target && target.type === 'single' && oppLow && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) !== myTeam) {
         // Only a single that very likely holds is safe: if they beat it, they take the lead and finish.
         // How much risk is fine depends on aggression AND on whether I want the lead to go out (acceptRisk).
@@ -700,7 +739,7 @@ const AI = (() => {
       // Near the end, a bigger hand that leaves one single is strong: the single can still go on someone else's lead.
       if (!E.isBomb(c) && c.n >= 2 && after.length === 1) cost -= 0.6;
       // a 2 or joker is a control card: don't spend it on a low trick unless someone is getting close
-      else if (target && top >= 15 && (target.key ? target.key[0] : 0) <= 10 && minOpp > 4) cost += 1.0;
+      else if (target && top >= 15 && (target.key ? target.key[0] : 0) <= 10 && nearN > 4) cost += 1.0;
       return { c, cost };
     }).sort((a, b) => a.cost - b.cost);
     lastScored = scored;
@@ -748,12 +787,12 @@ const AI = (() => {
       if (plan(hand).length > 2) pool = pool.map(x => ({ ...x, cost: x.cost + (!E.isBomb(x.c) && x.c.n <= 2 && x.c.key[0] >= 15 ? 1.5 : 0) })).sort((a, b) => a.cost - b.cost);
       // Don't lead small into an opponent who is low on cards: they can dump a card or two on it and keep going.
       // OK only early on, or with a strong follow-up of the same shape (e.g. a pair of 2s) while making a run.
-      if (minOpp <= 3) {
+      if (nearN <= 6) {
         // A follow-up: a clearly higher play of the same shape (e.g. lead 10-10 and keep J-J, or a pair of 2s).
         const followUp = (c, min = 11) => cands.some(y => y !== c && !E.isBomb(y) && y.type === c.type && y.n === c.n && y.key[0] >= Math.max(min, c.key[0] + 1) &&
           !y.cards.some(k => c.cards.some(z => z.id === k.id)));
         const smallPen = x => {
-          if (E.isBomb(x.c) || x.c.n > minOpp || x.c.n > 2) return 0; // they can't follow a bigger play at all, so lead it low
+          if (E.isBomb(x.c) || x.c.n > nearN || x.c.n > 2) return 0; // they can't follow a bigger play at all, so lead it low
           const top = x.c.key[0];
           if (top >= 14) return 0;
           if ((hand.length <= 6 && followUp(x.c)) || (race && followUp(x.c, 15))) return 0;
@@ -761,12 +800,18 @@ const AI = (() => {
         };
         pool = pool.map(x => ({ ...x, cost: x.cost + smallPen(x), small: smallPen(x) > 0 })).sort((a, b) => a.cost - b.cost);
       }
-      if (minOpp <= 2) {
+      if (nearN <= 2) {
         // Never lead exactly as many cards as they have left: one higher play of that size and they're out.
         // (Into 2 cards a single is fine: it only takes them to 1, and there's still a chance to bomb.)
-        const safe = pool.filter(x => x.c.n !== minOpp);
+        const safe = pool.filter(x => x.c.n !== nearN);
         if (safe.length) pool = safe;
         else pool = pool.slice().sort((a, b) => b.c.key[0] - a.c.key[0]); // only short plays left: lead the highest
+      }
+      // Bigger finishing hands (part 29): leading the size a nearly-out opponent holds (e.g. a 5-card hand into a
+      // landlord on 5) lets them finish over it. Weight it by the chance they go out over that very play.
+      if (nearSeats.some(s => ctx.counts[s] >= 3)) {
+        const pen = c => E.isBomb(c) ? 0 : nearSeats.filter(s => ctx.counts[s] >= 3 && ctx.counts[s] === c.n).reduce((t, s) => t + 6 * finishProb(c, s), 0);
+        pool = pool.map(x => ({ ...x, cost: x.cost + pen(x.c) })).sort((a, b) => a.cost - b.cost);
       }
       // Sure winners first: if at most one play in the hand could be beaten, lead the winners
       // (keeping the lead each time) and finish with that last play.
@@ -787,11 +832,11 @@ const AI = (() => {
       // Helper: the runner is down to 1 or 2 cards. Lead my lowest play of that size (or a low single into 2)
       // so they can go out, or at least shed, on it. Not if a landlord is just as close: they'd go out on it.
       // Runner sits right after me with a few cards: lead low so they can shed (no landlord plays in between).
-      if (helper && HELP.feedNext && ctx.order[0] === runner && ctx.counts[runner] > 2 && ctx.counts[runner] <= 5 && minOpp > 3 && hand.length > 2) {
+      if (helper && HELP.feedNext && ctx.order[0] === runner && ctx.counts[runner] > 2 && ctx.counts[runner] <= 5 && nearN > 3 && hand.length > 2) {
         const f = scored.filter(x => !E.isBomb(x.c) && x.c.n === 1 && x.c.key[0] <= 11).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
         if (f) return { play: f.c, why: `${nm(runner)} plays next and is close to going out: lead low so they can shed a card.` };
       }
-      if (helper && HELP.feed && ctx.counts[runner] <= 2 && minOpp > 2 && hand.length > 1) {
+      if (helper && HELP.feed && ctx.counts[runner] <= 2 && nearN > 2 && hand.length > 1) {
         const k = ctx.counts[runner];
         const low = n => scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
         const f = low(k) || (k === 2 ? low(1) : null);
@@ -800,7 +845,7 @@ const AI = (() => {
       // Near the end: lead the biggest hand that leaves just one single (e.g. 9-10-J-Q-K-A, keeping a K).
       // Big hands can only go out on your own lead; a single can still follow someone else's.
       if (hand.length <= 14) { // any size: a 10-card hand + a single 2 → lead the 10-card hand, keep the 2
-        const big = cands.filter(c => !E.isBomb(c) && c.n >= 2 && c.n === hand.length - 1 && (minOpp > 2 || c.n > minOpp))
+        const big = cands.filter(c => !E.isBomb(c) && c.n >= 2 && c.n === hand.length - 1 && (nearN > 2 || c.n > nearN))
           .sort((a, b) => removeCards(hand, b.cards)[0].p - removeCards(hand, a.cards)[0].p)[0];
         if (big) return { play: big, why: 'Near the end: play the big hand and keep one single. The single can still go on someone else\'s lead.' };
       }
@@ -812,7 +857,7 @@ const AI = (() => {
       }
       // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
       // before the landlord; if they are, they can shed a low card of their own on it.
-      if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && minOpp > 2) {
+      if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && nearN > 2) {
         // Singles, pairs or a plain triple: a 5-card hand suits a landlord's bomb + 1. Never break a set to do it
         // (33 out of 333 leaves a lone 3 that still has to be shed).
         const low = pool.filter(x => !control(x.c) && (x.c.n <= 2 || x.c.type === 'triple') && x.c.key[0] <= 11 && x.cost <= baseCost + 0.3)
@@ -849,10 +894,10 @@ const AI = (() => {
       }
       if (myTeam === 'T' && !race) pool = pool.map(x => ({ ...x, cost: x.cost + 0.5 * shapeAdj(x.c.n) })).sort((a, b) => a.cost - b.cost);
       const pick = pool[0] || scored[0];
-      if (myTeam === 'T' && !race && minOpp > 2 && shapeAdj(pick.c.n) < -0.1 && scored[0] && scored[0].c.n !== pick.c.n)
+      if (myTeam === 'T' && !race && nearN > 2 && shapeAdj(pick.c.n) < -0.1 && scored[0] && scored[0].c.n !== pick.c.n)
         return { play: pick.c, why: `The landlords have been passing on ${pick.c.n === 1 ? 'singles' : pick.c.n === 2 ? 'pairs' : pick.c.n + '-card hands'}: lead that shape so tenants can shed.` };
-      if (race && minOpp > 2) return { play: pick.c, why: `${raceWhy}: lead your lowest cards.` };
-      return { play: pick.c, why: leadReason(pick.c, minOpp) };
+      if (race && nearN > 2) return { play: pick.c, why: `${raceWhy}: lead your lowest cards.` };
+      return { play: pick.c, why: leadReason(pick.c, nearN, topThreat != null ? ctx.counts[topThreat] : 99) };
     }
 
     if (!cands.length) return { play: null, why: 'Nothing in your hand beats this.' };
@@ -863,8 +908,9 @@ const AI = (() => {
     // Block: an opponent who's nearly out could finish on this trick. Break a made hand if needed.
     // If the counted cards say they can't beat what's on the table, it's (riskily) safe to pass.
     const oppAfter = ctx.order.filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
-    const finishers = oppAfter.filter(s => ctx.counts[s] <= 2 && canFinishOver(target, ctx.counts[s]));
-    const oppHolds = !partnerLeads && ctx.counts[lastSeat] <= 2;
+    const finishers = oppAfter.filter(s => ctx.counts[s] <= 2 ? canFinishOver(target, ctx.counts[s]) : finishProb(target, s) >= (partnerLeads ? 0.35 : 0.1) + 0.05 * aggr);
+    const holdT = partnerLeads ? 0 : outIfLead(lastSeat);
+    const oppHolds = !partnerLeads && (ctx.counts[lastSeat] <= 2 || (nearOut(lastSeat) && holdT >= nearThr + 0.1));
     // Aggressive gamble: an opponent holds a low play and is nearly out, but a teammate acts after me before
     // it comes back round. The safe play is to beat it; an aggressive player bets the teammate covers it.
     if (oppHolds && !finishers.some(s => s !== lastSeat) && gamble && !E.isBomb(target) && (target.key ? target.key[0] : 0) < 13) {
@@ -879,7 +925,7 @@ const AI = (() => {
       // Risk = chance a nearly-out opponent still finishes over my play. A bomb is worth more than any joker, never
       // its face cards (3333 is not "four low 3s"): block with a non-bomb that very likely holds, and bomb only if
       // none does. Exception (Vincent): bomb when it leaves just one lead, so I take the trick and go out.
-      const risk = c => oppAfter.filter(s => ctx.counts[s] <= 2).reduce((t, s) => t + finishChance(c, ctx.counts[s]), 0);
+      const risk = c => oppAfter.reduce((t, s) => t + finishProb(c, s), 0);
       // Here being beaten means the opponent goes OUT, not just a lost lead, so the ceiling doesn't rise for a bot
       // that wants the lead (part 23): 5% (Rock) to 15% (Maniac) for everyone.
       const safeRisk = 0.1 + 0.05 * aggr;
@@ -892,6 +938,13 @@ const AI = (() => {
       const rest = opts.slice().sort((a, b) => a.r - b.r || a.b - b.b || b.c.key[0] - a.c.key[0]);
       const pick = outBomb || safeNb || rest[0];
       if (outBomb) return { play: pick.c, why: 'An opponent is nearly out: bomb, then lead your last play to go out.' };
+      // Part 29 defence: the holder (3+ cards) could finish from the lead, but if a teammate still acts on this trick
+      // before it comes back, a racer keeps its stoppers and a helper leaves a moderate threat to them rather than
+      // spending a bomb or a 2/joker.
+      if (!finishers.length && ctx.counts[lastSeat] >= 3 && (pick.b || pick.c.key[0] >= 15)) {
+        const mateLater = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] >= target.n);
+        if (mateLater != null && (race || holdT < 0.6) && followChance(target, [mateLater], 80) >= 0.6) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
+      }
       const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
       const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it, even if it breaks up your hand.`
         : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it, even if it breaks up your hand.`;
@@ -951,19 +1004,8 @@ const AI = (() => {
     }
 
     const racerHolds = ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] <= 10 && raceRead(lastSeat) >= 0.55 + 0.2 * aggr + (race ? 0.2 : 0);
-    // Danger (part 28): the threat read of whoever holds this trick (they lead next) or of any opponent, against a bar
-    // set by aggression. Vincent: if my teammates have already spent their bombs I'm more the defender (lower bar); if I'm
-    // racing and a teammate acting after me on this trick has more cards and bombs unspent, they can defend better (higher bar).
-    const holdThr = ctx.teamOf(lastSeat) !== myTeam ? threat(lastSeat, true) : 0;
-    const anyThr = Math.max(0, ...opponents.map(s => threat(s, false)));
-    const mates = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) === myTeam);
-    const matesSpent = mates.some(s => bombsBy[s]);
-    const li = ctx.order.indexOf(lastSeat);
-    const mateBetter = (race || wantLead >= 0.5) && ctx.order.slice(0, li < 0 ? ctx.order.length : li)
-      .some(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > hand.length && !bombsBy[s]);
-    const dBar = 0.3 + 0.1 * aggr - (matesSpent ? 0.08 : 0) + (mateBetter ? 0.15 : 0);
-    const danger = holdThr >= dBar || anyThr >= dBar || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
-    const racingOnly = racerHolds && ctx.counts[lastSeat] > 4 && minOpp > 3; // racing read, not a low card count
+    const danger = (ctx.teamOf(lastSeat) !== myTeam && nearOut(lastSeat)) || nearN <= 3 || racerHolds || (guard >= 1 && ctx.counts[ctx.bidder] <= 6);
+    const racingOnly = racerHolds && !nearOut(lastSeat) && nearN > 3; // racing read, not a low card count
     const nonBomb = scored.filter(x => !E.isBomb(x.c));
     const bombs = scored.filter(x => E.isBomb(x.c));
     // friendly players still to act after me who might cover
@@ -1004,7 +1046,8 @@ const AI = (() => {
     return { play: null, why: 'Pass.' };
   }
 
-  function leadReason(c, minOpp) {
+  function leadReason(c, minOpp, topN = 99) {
+    if (minOpp > 2 && topN >= 5 && topN <= 8 && c.n !== topN) return `An opponent on ${topN} cards could finish on one ${topN}-card play, so lead a different size.`;
     if (minOpp <= 2) return 'An opponent is nearly out, so lead something they can\'t easily follow.';
     if (['straight', 'pairrun', 'airplanepairs', 'fullhouse'].includes(c.type)) return 'Lead a long combo to shed many cards at once.';
     return 'Lead your weakest set to get rid of it early.';

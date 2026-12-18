@@ -147,14 +147,28 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Sims 300 games look-ahead off old/new: seed 7 landlords 43.3 -> 40.3%, seed 11 48.0 -> 51.0% (noise), 0 illegal/errors,
   bombs 395 -> 408 / 365 -> 440 (more defence on 5-6 card holders), teammate bombs not out 6 -> 3 / 0 -> 2.
   Hand-built tests (/tmp/t/thr.js) kept hitting earlier branches (big bid, guard, free single); not a good harness for this.
+- v2.04 (part 29, to-do item 4 steps 2-3, supersedes the v2.03 `threat`/`danger`): ai.js `choosePlayInner` has `outIfLead(s)` (0-1 chance s goes out
+  if they get the lead: Part 23b table by team, x shape evidence for 3+ cards: 1 - 0.04 per play of that size gone (high ones 1.5),
+  x (1 + own sizeEv: led +0.15, followed +0.08, passed on an opponent's trick -0.12), clamped 0.5-1.4; bidder at 5+ up, never-bid x0.9),
+  `nearThr` = 0.3 + 0.1*aggr (+0.1 racing, -0.08 if a teammate already bombed), `nearOut(s)` (<= 2 cards or outIfLead >= nearThr),
+  `nearSeats`/`nearN` (replaces minOpp in leading, helper feed, joker follow, danger, leadReason), `condBeat`/`finishProb(c,s)`
+  (3+ cards: outIfLead x chance their k-card hand beats c, seeded deals). Block: finishers include 3+ card opponents whose
+  finishProb >= 0.1 + 0.05*aggr (0.35 + ... on a teammate's trick; a 0 floor for Mandy caused ~30 teammate bombs per 300 games,
+  fixed); oppHolds also when the holder is nearOut and outIfLead >= nearThr + 0.1 (e.g. bidder on 5 cards). Leads: +6 x finishProb
+  cost on the size a 3+ card threat holds ("An opponent on 5 cards could finish on one 5-card play, so lead a different size").
+  Defence: if the block would spend a bomb/2/joker on a 3+ card holder and a teammate acts later with followChance >= 0.6
+  (and holder threat < 0.6, or I'm racing), pass to them. Not changed: weakFirst (~325), quickPlay/look-ahead (~382-487) cutoffs.
+  v2.03's `threat()` is removed; its teammates-spent idea (`bombsBy`/matesSpent) lives on in `nearThr`. Sims 300 games (look-ahead off) old/new: seed 7 landlords 42.4 -> 48.3%, seed 11 47.7 -> 49.1%,
+  0 illegal/errors, teammate bombs not out 6/0 -> 4/1. Hand tests: /tmp/t/th.js (A-D: 5-card bidder holds, bomb-only with/without
+  mate after, leading into a 5-card bidder with/without many 5s gone).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 29 next: item 4 steps 2-3 (see "Part 28: nearly-out strategy"), then 3 or 5)
+## To-do (from 17 Dec; part 30 next: item 3 or 5, or Vincent's games against v2.04)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
-4. Step 1 DONE in v2.03 (threat read + danger). Next: steps 2-3 in the Part 28 section. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
+4. DONE in v2.04 (see Log); check Vincent's games. Was: Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
 5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
    pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
