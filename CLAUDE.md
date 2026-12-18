@@ -129,9 +129,17 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Two-bomb floor (v2.00) kept for weak two-bomb hands under 7. Opening-bid rate (4000 hands): levels 0-2 unchanged (bomb gates),
   L5 23 -> 32%, L6 27 -> 38%, L7 32 -> 46%, L9 46 -> 63%. 300-game sim seed 7: auto-wins at 2: 19 -> 5, bids of 4: 51 -> 77,
   landlord win % at 3: 41 -> 46, 0 illegal/errors, teammate bombs not out 5 -> 6. Script: /tmp/t/bidrate.js.
+- v2.02 (part 27, to-do item 6, Vincent's LL2 Mandy game): ai.js raise branch ("raise your teammate's play") now (a) leaves a
+  teammate's trick if `raceRead(lastSeat) >= 0.45 + 0.2*aggr` (racing read; Mandy level 0 leaves it at 0.25, Vincent on 3 cards = 0.48),
+  why "X looks like they're racing: leave their trick alone"; (b) only raises if `followChance(target, before) * guard >= 0.25`:
+  `followChance` deals the unseen cards 120 times (own seeded LCG, doesn't move Math.random) to the landlords acting before the
+  trick returns and counts deals where one has a non-bomb play that beats it. Mandy's 223344 on Vincent's 99 10 10 JJ: fc 0 vs May
+  (8 cards) and racing read -> pass; her early KK on Jono's 10 10 (fc 1 vs Chucky, 20 cards) unchanged. `looks(s)` fixes
+  "You looks" (human seat now "Your teammate looks"). Sims (look-ahead off) old/new: seed 7 landlords 49.5 -> 42.4%, seed 11
+  48.7 -> 47.7%, 0 illegal/errors, teammate bombs not out 6/6 -> 6/0. Replay script: /tmp/t/rp.js <codefile> <name|all> [repo].
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 27 next: item 6)
+## To-do (from 17 Dec; part 28 next: item 3, 4 or 5 -- ask Vincent)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -140,7 +148,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
 5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
    pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
-6. Mandy overtakes teammates "to defend": LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o
+6. DONE in v2.02 (see Log). Mandy overtakes teammates "to defend": LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o
    (decodes fine). She defended a 3-pair run against the small landlord who likely couldn't beat it, and took Vincent's trick when he
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
 7. Replay bug: fixed in v1.98 (see Log).

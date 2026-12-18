@@ -590,6 +590,7 @@ const AI = (() => {
     }
     const helper = runner != null;
     const nm = s => (ctx.names && ctx.names[s]) || 'your teammate';
+    const looks = s => (nm(s) === 'You' ? 'Your teammate' : nm(s)) + ' looks'; // why texts speak to the bot, so the human seat isn't "You"
     if (helper && guard < 0.7 && nextIsOpp) guard = 0.7; // helpers lead awkward plays into the landlords
     const raceWhy = oppNoBomb ? 'The landlords never bid, so they likely have no bombs. You can race to go out' : 'Your hand can go out before the landlords, so race';
 
@@ -609,6 +610,25 @@ const AI = (() => {
       let keep = 1;
       for (const s of ctx.order) if (ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0) keep *= Math.pow(Math.max(0, 1 - h / unseenTotal), ctx.counts[s]);
       return 1 - keep;
+    };
+    // Chance (0-1) that any of `seats` can beat c without a bomb, by dealing the unseen cards at random (part 27).
+    // Uses its own seeded generator so it doesn't move the game's random stream.
+    const followChance = (c, seats, N = 120) => {
+      const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < unseen(p); i++) pool.push(p);
+      const need = seats.reduce((a, s) => a + ctx.counts[s], 0);
+      if (!need || pool.length < need) return 0.5;
+      let st = (pool.length * 7919 + c.key[0] * 131 + c.n) >>> 0;
+      const rnd = () => { st = (Math.imul(st, 1103515245) + 12345) >>> 0; return st / 4294967296; };
+      let hit = 0;
+      for (let d = 0; d < N; d++) {
+        for (let i = 0; i < need; i++) { const j = i + Math.floor(rnd() * (pool.length - i)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+        let k = 0;
+        for (const s of seats) {
+          const h = pool.slice(k, k + ctx.counts[s]).map((p, i) => ({ p, id: 'f' + i, suit: '' })); k += ctx.counts[s];
+          if (E.allPlays(h, c, { allKickers: false }).some(x => !E.isBomb(x))) { hit++; break; }
+        }
+      }
+      return hit / N;
     };
     // Joker bomb vs one joker: normally keep the pair together. But if an opponent is making a run
     // (down to 3 cards or fewer) on a single, and nothing else in my hand beats it, one joker may take
@@ -863,14 +883,21 @@ const AI = (() => {
     if (partnerLeads && guard && ctx.counts[lastSeat] > 1) {
       // teammate played low and the landlord is next: raise it so they can't shed cheaply
       const tgtTop = target.key ? target.key[0] : 0;
-      if (!E.isBomb(target) && tgtTop < 13) {
+      // Part 27 (Vincent): don't overtake a teammate who looks like they're racing (few cards, overtakes, low leads)
+      // -- a sliding read; cautious bots leave it sooner. And only raise if the landlords before the trick comes
+      // back could likely follow it without a bomb (a 3-pair run into a small landlord usually can't be followed).
+      const mateRun = raceRead(lastSeat) >= 0.45 + 0.2 * aggr;
+      const before = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+      if (mateRun && !E.isBomb(target)) return { play: null, why: `${looks(lastSeat)} like they're racing: leave their trick alone.` };
+      const fc = !E.isBomb(target) && tgtTop < 13 && before.length ? followChance(target, before) : 0;
+      if (fc * guard >= 0.25 && !E.isBomb(target) && tgtTop < 13) {
         const raise = scored.filter(x => !E.isBomb(x.c) && x.c.key[0] >= 13 && x.cost <= baseCost + 0.7 * guard)
           .sort((a, b) => a.cost - b.cost)[0];
         if (raise) return { play: raise.c, why: `You play just before ${guardWho}: raise your teammate's play so they can't follow cheaply.` };
       }
     }
     // Runner's trick (and no landlord to stop cheaply): don't overtake it to set myself up.
-    if (partnerLeads && helper && HELP.leave && lastSeat === runner) return { play: null, why: `${nm(runner)} looks closest to going out: leave their trick alone.` };
+    if (partnerLeads && helper && HELP.leave && lastSeat === runner) return { play: null, why: `${looks(runner)} closest to going out: leave their trick alone.` };
     if (partnerLeads && race && ctx.counts[lastSeat] > 2) {
       // racing: shed cards even over a teammate, as long as it doesn't break up the hand
       // ...but never spend a 2 or joker on a teammate's trick (that isn't shedding) unless it takes me out (jokers are for the landlords' cards).
