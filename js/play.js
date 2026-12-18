@@ -110,6 +110,7 @@ const PlayMode = (() => {
       h('div', { id: 'controls' }),
       h('div', { id: 'hand', style: 'position:relative' }, h('div', { class: 'bubble mybubble', id: 'bub0' }), h('div', { id: 'myHint' })));
     scr.append(top, table, me);
+    lastWhy = null; // a new table starts with no note
     setupHandInput();
     renderSortBar();
     devRefresh();
@@ -135,6 +136,7 @@ const PlayMode = (() => {
     const lb = $('#devLogBtn'); lb.style.display = brain ? '' : 'none'; lb.classList.toggle('on', why); // 🧠 stays so you can switch strategy back on
     bar.style.display = (live && Dev.use('devUndo')) || brain ? '' : 'none';
     const w = $('#devWhy'); if (w && !why) w.classList.remove('show');
+    else if (w && why && lastWhy && !w.classList.contains('show')) showWhy(lastWhy.s, lastWhy.text); // back on (⚙ Options or Developer options off/on): bring the note back
     if (!Dev.use('devControl') && ctl.size) { ctl.clear(); for (let s = 1; s < 6; s++) { const e = $('#seat' + s); if (e) e.classList.remove('ctl'); } }
     if (g) miniHands();
   }
@@ -149,7 +151,6 @@ const PlayMode = (() => {
   function toggleWhy() {
     const on = !Dev.get('devWhy');
     Store.set('devWhy', on); devRefresh();
-    if (on && lastWhy) showWhy(lastWhy.s, lastWhy.text); // bring back the note for where play is now
     toast(on ? '🧠 Bots\' strategy on · tap a note for the whole log' : 'Bots\' strategy off');
   }
   // Bots' reasons: the latest one on the table (tap it for all of them in the log).

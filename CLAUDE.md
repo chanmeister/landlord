@@ -184,9 +184,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   download), 📋 Copy, 📤 Share (navigator.share, falls back to copy). Text: "Landlord bug report (vX, game N, play K)" + note + code.
   Unfinished recs replay: replay-table.js / history.js skip reveal/kitty/plays while `bidder == null`; end label "🐞 The game
   stopped here (bug report)" when winner is null. Tested (Playwright): codes from bidding and 25 plays in round-trip, both replays, 0 errors.
+- v2.08 (part 33, loose ends): the 🧠 note only came back via the 🧠 button; turning strategy on from ⚙ Options (devWhy) or
+  Developer options off/on left it hidden until the next play. Now `devRefresh` re-shows `lastWhy` whenever strategy is on and no
+  note shows (toggleWhy relies on it); `lastWhy` resets when a table is built, so a new game/replay doesn't show an old note.
+  Tested (Playwright /tmp/brain.py): dev off/on, Options off/on, 🧠 off/on all bring it back; new game shows none; 0 errors.
+  Summary replay 🎮 (history.js `open`, built once): NOT a bug. The summary view has no ⚙, and 🎬 Full / back rebuild it via `open`.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 33 next: Vincent's games / bug reports against v2.07, or part 20b findings 2-4)
+## To-do (from 17 Dec; part 34 next: Vincent's games / bug reports against v2.08, or part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -290,7 +295,7 @@ Tried at 1280x720 with that code (Store.set('dev',true)+devRefresh, not the dial
 
 ## Next (part 17)
 Per-bot win rates: done in part 20 (below).
-Also open: check 🧠 note comes back after toggling in a live game; summary replay 🎮 (history.js) built once; Play Store wrap.
+Also open: Play Store wrap. (🧠 note and summary 🎮: done/checked in v2.08.)
 
 ## Part 17 bot findings (all fixed in v1.90; kept for the principle)
 General principle (Vincent): strategy reads are sliding scales, never black-and-white flags. Nobody knows for sure who is racing or
