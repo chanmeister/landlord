@@ -125,12 +125,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   strength 6.4 -> 7.4 aggressive, needs 8) passed: non-cautious bots (aggr >= 0) now bid at least 3 with 2+ bombs (`bid` and `bidWhy`).
   300-game sim seed 7 old/new: 0 illegal/errors, 3-bids 166 -> 179, teammate bombs not out 2 -> 5 (normal 1-6 range).
   Replay script: /tmp/t/load.js + g.js + rp.js (rp.js <seat> prints each turn's actual play vs bot pick + why).
+- v2.01 (part 26, Vincent: "a 3 is a safe bid"): `maxBidFor` bids 3 from strength 7 (was 8), for every bot and your own bid advice.
+  Two-bomb floor (v2.00) kept for weak two-bomb hands under 7. Opening-bid rate (4000 hands): levels 0-2 unchanged (bomb gates),
+  L5 23 -> 32%, L6 27 -> 38%, L7 32 -> 46%, L9 46 -> 63%. 300-game sim seed 7: auto-wins at 2: 19 -> 5, bids of 4: 51 -> 77,
+  landlord win % at 3: 41 -> 46, 0 illegal/errors, teammate bombs not out 5 -> 6. Script: /tmp/t/bidrate.js.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; part 27 next: item 6)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
-3. Bid weighting (Vincent): 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
+3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
 4. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.

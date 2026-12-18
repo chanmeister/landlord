@@ -196,7 +196,7 @@ const AI = (() => {
   const bombCount = hand => plan(hand).filter(c => E.isBomb(c)).length;
   const tripleCount = hand => { const cm = E.countMap(hand); return Object.values(cm).filter(n => n === 3).length; };
   const maxDecent = hand => bombCount(hand) >= 1 || tripleCount(hand) >= 3;
-  const maxBidFor = s => (s >= 15 ? 7 : s >= 13 ? 6 : s >= 11 ? 5 : s >= 9.5 ? 4 : s >= 8 ? 3 : 0);
+  const maxBidFor = s => (s >= 15 ? 7 : s >= 13 ? 6 : s >= 11 ? 5 : s >= 9.5 ? 4 : s >= 7 ? 3 : 0);
   // Bidding keeps going round until everyone else passes. Bots raise one step at a time;
   // strong hands sometimes hold back early to let others commit first.
   function bid(hand, currentBid, rnd = Math.random, profile) {
