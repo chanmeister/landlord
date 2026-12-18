@@ -218,6 +218,7 @@ const AI = (() => {
       }
       // Aggressive: bid on hope (the kitty may fill the gaps), and bid high straight away.
       want = maxBidFor(s + 2.5 * a);
+      if (bombCount(hand) >= 2) want = Math.max(want, 3); // a 3 is cheap: two bombs are always worth it (Vincent)
       if (a >= 0.6 && want > currentBid) return Math.max(3, currentBid + 1, Math.min(want, currentBid + 2));
     }
     if (want <= currentBid) return 0;
@@ -246,7 +247,10 @@ const AI = (() => {
       want = ok ? maxBidFor(s - 1) : 0;
       txt += ok ? ' · very cautious: has 2 bombs and support' : ' · very cautious: won\'t bid without 2 bombs and strong support';
     } else if (a < 0) { want = maxBidFor(s - 3 * -a); txt += ` · cautious: counts it as ${r1(s - 3 * -a)}`; }
-    else { want = maxBidFor(s + 2.5 * a); if (a > 0) txt += ` · aggressive: counts it as ${r1(s + 2.5 * a)}`; }
+    else {
+      want = maxBidFor(s + 2.5 * a); if (a > 0) txt += ` · aggressive: counts it as ${r1(s + 2.5 * a)}`;
+      if (bombs >= 2 && want < 3) { want = 3; txt += ' · two bombs: a 3 is always worth it'; }
+    }
     txt += ` → worth up to ${want || 'nothing'}`;
     if (!amount && want > currentBid) txt += ' · held back to let others commit first';
     return txt;
@@ -624,7 +628,9 @@ const AI = (() => {
         if (one) return { play: one.c, why: `An opponent is making a run: your ${E.describe(one.c)} ${one.r > 0 ? 'likely' : 'surely'} holds${odds(one)}, so it takes the trick and keeps your other joker.` };
         // Otherwise a single could be beaten and let them finish: fall through to the bomb.
       }
-      const kept = cands.filter(c => !isJ(c));
+      // A joker the plan doesn't need for the bomb (3 jokers = joker bomb + a spare) can still go as a single.
+      const spare = new Set(plan(hand).filter(c => isJ(c)).map(c => c.key[0]));
+      const kept = cands.filter(c => !isJ(c) || spare.has(c.key[0]));
       if (kept.length || target) cands = kept;
     }
 
