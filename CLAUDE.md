@@ -108,6 +108,25 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Possible later: a helper passing a block to a teammate who acts before the finisher.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
+## Part 24 to-do (Vincent's requests from 17 Dec, carried over from part 23)
+1. Code bug: LL2-JanJILGAgXVF-rn2nL9ggLKzVkfw0sKmrHuFsIbazD-kInI1dyMMdwrIkElHU7YGMGQgxBQG6Bk0xk0wc4oAAOc_8UaIkT_8ILwlUE_f_AEB38G_A0CQf_8IvBGuErwlH_wBwXB0FwH_wwjEf_CDfC1SoiREf_AMBBX_wgvwiMXuYDf_wQwf_BC_QAA
+   fails in fromCode2 (current code, headless): first 26 plays decode, play 27 seat 3 (18 cards) index 26 out of range, so the
+   bitstream drifts earlier (suspect "next seat with cards" after someone is out, or kitty split). Vincent says it loads on 2 phones: ask how.
+   Find where toCode2/fromCode2 disagree, add a round-trip test over many sim games, fix (old codes must still load).
+2. Same game, once it loads: Maz (level 7) didn't bid with two bombs; Brenda didn't play one joker and keep a joker bomb.
+3. Bid weighting (Vincent): 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
+   at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
+4. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
+   cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
+5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
+   pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
+6. Mandy overtakes teammates "to defend": LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o
+   (decodes fine). She defended a 3-pair run against the small landlord who likely couldn't beat it, and took Vincent's trick when he
+   was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
+7. Replay bug (Open bug below): Vincent has a 33 s screen capture; ask him to attach it in part 24 (it was in part 23's chat).
+8. Bug Report button: options sent to Vincent (save on device / copy / share sheet or email / GitHub issue; suggested save + share).
+   Mid-game code = toCode on the in-progress rec. Wait for his pick.
+
 ## Part 23b: how players go out (tools/finstats.js, 2000 games v1.97, seeds 11/12, look-ahead off, 1895 finishes)
 Finishing play: single 40%, 5-card straight 14%, full house 10%, pair 10%, 6-straight 6%, 3 pairs 4%, longer straights/runs ~9%,
 triple 2%, four+one 1%, bombs 2%. Cards held at the start of the finishing trick: 1: 38%, 2: 12%, 3-4: 4%, 5: 25%, 6: 10%, 7+: 11%.
