@@ -139,12 +139,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   48.7 -> 47.7%, 0 illegal/errors, teammate bombs not out 6/6 -> 6/0. Replay script: /tmp/t/rp.js <codefile> <name|all> [repo].
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 28 next: item 3, 4 or 5 -- ask Vincent)
+## To-do (from 17 Dec; part 29 next: BUILD item 4 as agreed in "Part 28: nearly-out strategy" below; then 3 or 5)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Still open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
    at 6-7 tenants defend hardest, bomb early, never let a landlord lead. Make defence a sliding factor of the winning bid.
-4. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
+4. STRATEGY AGREED in part 28 (section below), build in part 29. Nearly out = sliding read of cards + lead + shapes (see Part 23b stats: 5 cards with the lead ~ as dangerous as 2), not <=2/<=3
    cutoffs; players can finish on 5/6-card hands. Agree the strategy with Vincent first.
 5. Joker pair valued both ways: bomb (1 sure trick, beats bombs, matters while bombs may be out) vs 2 singles (2 leads to shed);
    pick by single tricks the plan needs and the chance a bomb is still out. Planner and play, not only the opponent-run case.
@@ -154,6 +154,26 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 7. Replay bug: fixed in v1.98 (see Log).
 8. Bug Report button: options sent to Vincent (save on device / copy / share sheet or email / GitHub issue; suggested save + share).
    Mid-game code = toCode on the in-progress rec. Wait for his pick.
+
+## Part 28: nearly-out strategy (agreed with Vincent, 19 Dec; build in part 29)
+Today: fixed cutoffs in ai.js (grep `minOpp <=`, `oppMin <=`, `counts[...] <= 2/3/4`): ~325 weak lead, ~382/455 size avoid,
+~466 quickPlay block (<=2), ~478 holderLow, ~639 oppLow, ~720/733 leading danger, ~759/763 helper feed, ~835-851 block finishers,
+~923 `danger`, ~966 leadReason. Replace them with one `threat(s)` 0-1 per opponent (chance out this trick or next):
+- Cards held: base from the Part 23b table (5 cards with the lead ~ 2 cards).
+- Lead: up if they win / likely win the current trick (they lead next); down if someone else clearly controls it.
+- Shape by EVIDENCE (Vincent): count tricks already played in the shape their remaining count needs (e.g. how many 5-card
+  hands / straights / full houses / pairs / singles have gone, and how high). Many of that shape gone, or played high = fewer
+  and weaker left for them to finish with -> lower. Their own history counts too: led/followed that size = up, passed = down.
+- Role/bid: a big bidder's hidden hand is stronger.
+Defence (Vincent: "depends on the situation and past play") weighs, not a fixed rule:
+- Have my teammates already spent their bombs / high cards (public play)? If yes I'm more the defender.
+- Can a teammate who acts later on this trick likely defend better than me (cards left, unseen high cards, their read)?
+  If yes, leave it to them (ties into the v1.97 "pass a block to a teammate" idea).
+- Am I trying to finish (race/ownOut/wantLead) or are they? A racer keeps its stoppers for its own finish; a helper spends.
+- Then pick the cheapest play that likely holds (high non-bomb before a bomb), with the bot's aggr setting how high a threat
+  it lets through. Leading: avoid the sizes the top threat can finish on, weighted by threat.
+Test plan: hand-built ctx cases (5-card opponent with/without many 5-card tricks gone, teammate after with/without bombs left),
+then 300-game sims seeds 7/11 old/new (illegal/errors, landlord %, teammate bombs not out), and the finstats.js n=5 row.
 
 ## Part 23b: how players go out (tools/finstats.js, 2000 games v1.97, seeds 11/12, look-ahead off, 1895 finishes)
 Finishing play: single 40%, 5-card straight 14%, full house 10%, pair 10%, 6-straight 6%, 3 pairs 4%, longer straights/runs ~9%,
