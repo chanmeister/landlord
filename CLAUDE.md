@@ -106,7 +106,18 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   seed 7, same gamble rolls): 2 plays differ, 0 extra bombs. Teammate bombs not going out vary 1-6 per 300 games by seed
   in both versions (game divergence, all from the v1.95 block). Tests: /tmp/t/single.js pattern (hand-built ctx).
   Possible later: a helper passing a block to a teammate who acts before the finisher.
-- Part 15 tools (`tools/`, not part of the app): `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
+- Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
+
+## Part 23b: how players go out (tools/finstats.js, 2000 games v1.97, seeds 11/12, look-ahead off, 1895 finishes)
+Finishing play: single 40%, 5-card straight 14%, full house 10%, pair 10%, 6-straight 6%, 3 pairs 4%, longer straights/runs ~9%,
+triple 2%, four+one 1%, bombs 2%. Cards held at the start of the finishing trick: 1: 38%, 2: 12%, 3-4: 4%, 5: 25%, 6: 10%, 7+: 11%.
+Chance a player with n cards at a trick start goes out within that trick or the next (L = landlord, T = tenant):
+n=1 lead 100% / no lead 15%; n=2 L 56% T 50% / ~6%; n=3 L 48% T 34% / 5%; n=4 L 35% T 18% / 3%;
+n=5 L 62% T 46% / 2-4%; n=6 L 42% T 36% / ~4%; n=7 L 28% T 22%; n=8 L 21% T 13% / 1-2%.
+Takeaways: holding the LEAD is what makes a player dangerous; with 5 cards and the lead a landlord is as likely out as with 2
+(more than with 3-4). Without the lead nobody is likely out (1 card: 15%). So "nearly out" should be a read of (cards, has/gets
+the lead, shapes they can make), and the main defence is not letting them win a trick, not only blocking 1-2 card finishes.
+Agree the strategy with Vincent before changing ai.js (his part 23 notes: nearly-out on 5-card hands, splitting the joker bomb).
 
 ## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; 1 fixed in v1.95, 2-4 open)
 Position: Chucky (bidder, bid 5, took 5) 15 cards 44444 55 66 77 88 10 Q; Nick (partner) 1 card Q; May (tenant) 3 K; Mandy (tenant)
