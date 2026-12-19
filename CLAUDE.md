@@ -191,7 +191,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Tested (Playwright /tmp/brain.py): dev off/on, Options off/on, 🧠 off/on all bring it back; new game shows none; 0 errors.
   Summary replay 🎮 (history.js `open`, built once): NOT a bug. The summary view has no ⚙, and 🎬 Full / back rebuild it via `open`.
 - v2.09 (part 34, to-do item 9): bug-report relay. `tools/relay/worker.js` = Cloudflare Worker (not in the app): CORS only
-  chanmeister.github.io / (www.)sydneylandlords.com, code must match ^LL3-[A-Za-z0-9-.]{20,3000}$, note <= 1000, daily cap 20
+  chanmeister.github.io (worker.js also lists sydneylandlords.com: Vincent doesn't own it, drop it next time the Worker is redeployed), code must match ^LL3-[A-Za-z0-9-.]{20,3000}$, note <= 1000, daily cap 20
   (counted from today's names in bug-reports/, no KV), PUT contents API -> `bug-reports/YYYY-MM-DD-gN-pK-<rand>.txt` (same text
   as 💾 Save). Secret `GITHUB_TOKEN` (Vincent's fine-grained token). play.js: `RELAY_URL` const (EMPTY until Vincent gives the
   Worker URL), `relayOk` (URL set + https), `sendBug` -> sent / queued (network fail, 5xx, 429 -> Store `bugQueue`, max 20) /
@@ -224,6 +224,52 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   so take = first k for applyKitty, codes and replays. Tested (Playwright /tmp/kit.py): bots pick e.g. [0,1,2,4,5], hand continues, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
+## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
+Goal: friends play remotely on their own phones at ONE shared online table; bots fill empty seats.
+Backend: Firebase Realtime Database, free Spark plan (100 simultaneous connections, capped: it shuts off rather than bills).
+Chosen over Supabase because free Supabase projects pause after a week idle (bad for a weekly game). No Cloud Functions
+(they need the paid Blaze plan), so a phone is the authority (the "host"). Firebase anonymous auth (no sign-up; uid kept per device).
+Vincent's setup (walk him through it click by click at the start of part A): Firebase project, Anonymous sign-in on,
+Realtime Database (region asia-southeast1), authorized domain chanmeister.github.io, paste the web config (public, fine in the repo).
+The Firebase web SDK comes from the gstatic CDN; single-player and offline play must keep working without it.
+
+Requirements (Vincent):
+- Lobby, not room codes: home → 🌐 Online table shows the one table: status (waiting / bidding / playing, game n), the 6 seats,
+  spectators, scores. There is only ever ONE game; if none exists, the first person opens it.
+- Always clear who is a bot: 🤖 badge + "bot" under the name on every seat, in the lobby, scoreboard and replays; a bot standing
+  in for a dropped player shows "🤖 for <name>". Humans 👤.
+- Bots fill empty seats (host picks them, or the random draw as now).
+- Drop in / out: a player who disconnects is replaced by a bot after a short grace (~20 s); when they come back (same device uid)
+  they get their seat and current hand back. Players can also leave on purpose (bot takes over) or sit in on a bot's seat
+  between games (decide in part B whether mid-game sit-in on a bot seat is allowed; default: between games only).
+- Reconnect on drop (see above), including the HOST: if the host drops, another seated human takes over as host and the game continues.
+- Spectators and rotation: more than 6 people → extras watch; rotate in between games / sets of 3 (house rule:
+  sets of 3 games when more than 6 show up). ASK Vincent the exact rotation order before building part C.
+- Shared scoreboard: running session scores by player name (humans and bots), the same on every phone.
+
+Design (clean separation; engine.js / ai.js / game.js unchanged):
+- New `js/net.js`: Firebase only (init, auth, read/write/listen, presence with onDisconnect). Swappable for another backend.
+- New `js/online.js`: host loop + client view. Seat controllers: `local` (this phone's player), `remote` (a human elsewhere),
+  `bot` (AI.choosePlay). Dropping/joining only swaps a seat's controller.
+- New `js/lobby.js`: lobby screen. Table UI reuses play.js rendering where possible (grep before adding; play.js ~62 KB).
+- Data (one table at /table):
+  meta {phase, hostUid, appVersion, gameNo, setNo}; seats/0-5 {kind: human|bot|sub, uid, name, bot, online};
+  spectators/{uid} {name, since}; presence/{uid} (onDisconnect remove);
+  public {everything all players may see: turn, bids, counts, trick, plays log, middle cards once revealed};
+  hands/{seat} (readable only by that seat's uid and the host); secret {deck, kitty, full Game state} (host only, for host takeover);
+  actions/{pushId} {uid, seat, type: bid|kitty|play|pass, cards} written by players, validated and applied by the host;
+  scores/{name} {pts, games}.
+- Security rules: hands and secret readable as above; actions writable only by the uid in that seat; meta/hostUid changed only by a
+  transaction when the old host's presence is gone. Hosts can see all hands (fine among friends; note it in the lobby).
+- Version check: a phone with a different APP_VERSION than meta.appVersion is told to refresh before joining.
+- Game codes / history: the host saves the finished game as usual; every phone can save it from public data at the end.
+
+Parts (estimates, each its own chat; offer to update this file at ~80k):
+- A (~120-150k): Vincent's Firebase setup, net.js, lobby (see the table, sit, spectate, leave), host starts a game with bots filling
+  seats, full game played across phones with private hands. Test with 2-3 Playwright browser contexts against the real database.
+- B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
+- C (~80-120k): spectators, rotation (rule from Vincent), shared scoreboard, bot labels everywhere, polish + release.
+
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
@@ -242,7 +288,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    (public repo: readable by anyone, GitHub secret scanning revokes it). Plan: a free Cloudflare Worker (source in
    `tools/relay/worker.js`, not part of the app) holds a fine-grained GitHub token (Contents read/write on chanmeister/landlord only,
    stored as a Worker secret that Vincent pastes himself; Claude never handles the token). POST {code, note, ver, game, play} ->
-   validates (code starts LL3-, length caps, note <= 1000 chars, CORS only from chanmeister.github.io / sydneylandlords.com),
+   validates (code starts LL3-, length caps, note <= 1000 chars, CORS only from chanmeister.github.io),
    rate limit (e.g. 20/day overall), then PUT contents API -> `bug-reports/YYYY-MM-DD-gN-pK-<rand>.txt` (same text as 💾 Save).
    App: 🐙 Send to Vincent button in play.js `bugModal` beside Save/Copy/Share; relay URL a const in play.js; offline -> keep the
    report in Store (`bugQueue`) and send on next load when online; toast on success/fail. Later parts read bug-reports/ from the
