@@ -4,7 +4,7 @@
       ".read": false,
       "meta": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || !data.child('hostUid').exists() || !root.child('table/presence/' + data.child('hostUid').val()).exists())"
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || !data.child('hostUid').exists() || !root.child('table/presence/' + data.child('hostUid').val()).exists() || (newData.child('hostUid').val() === auth.uid && newData.child('appVersion').val() !== root.child('table/presence/' + data.child('hostUid').val() + '/ver').val()))"
       },
       "seats": {
         ".read": "auth != null",

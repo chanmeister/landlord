@@ -317,6 +317,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   wakes when the seat's kind turns bot. play.js `netAvatar`: online avatars are 🤖 for bots / initial for players; when a seat
   changes hands the avatar flips (scale + rotateY, ~0.55 s) and a toast says "🤖 A bot plays for X now" / "👤 X joined the table";
   online.js calls `PlayMode.seatsChanged()` on game/subs changes. Test /tmp/t/end4.js (leave -> bot seat, take it back, game goes on), 0 errors.
+- v3.12 (Vincent: the host was on an older version and left; no way to restart from another phone): online.js lobby
+  "👑 Take over the table" when `hostStale()` (host presence gone, or host presence ver / meta.appVersion older than mine);
+  `takeTable()` confirms, then a meta txn sets hostUid = me, appVersion = mine, and ends a running game (phase 'over', ended);
+  clears subs/claims. Rules: meta also writable by a non-host making itself host with an appVersion different from the old
+  host's presence ver (Vincent must paste the rules again). Test /tmp/t/take.js (old host present at 3.00 -> B takes over,
+  game ended, A back in the lobby), 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -93,8 +93,8 @@ const Online = (() => {
     if (!t || !t.committed) { toast('Someone else took that seat'); return; }
     if (old >= 0 && old !== i) Net.remove(T + '/seats/' + old);
   }
+  const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
   const stand = () => { const s = seatOf(uid); if (s >= 0) Net.remove(T + '/seats/' + s); };
-    const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
 
   /* ---------- Part B: away players, rejoining, new seats mid-game, host takeover ---------- */
   // A watcher asks for a bot's seat mid-game; the host hands it over (seat, hand, middle cards) and we join from the log.
@@ -199,6 +199,24 @@ const Online = (() => {
       else { emptySince = emptySince || t; if (t - emptySince >= GRACE) { emptySince = 0; endGame(false); } }
     } else emptySince = 0;
   }
+  // The host has gone, or runs an older version: anyone with the newer app can take over the table (ends a running game).
+  function hostStale() {
+    if (!meta || !meta.hostUid || amHost()) return false;
+    const p = presence[meta.hostUid];
+    return !p || newer(APP_VERSION, p.ver || '0') || newer(APP_VERSION, meta.appVersion || '0');
+  }
+  async function takeTable() {
+    const busy = meta && meta.phase === 'play';
+    if (!(await confirm('Take over the table?', busy ? 'You become the host. The current game ends, and nobody wins or loses points.' : 'You become the host and can start the next game.', 'Take over'))) return;
+    const old = meta.hostUid;
+    let ok = false;
+    await Net.txn(T + '/meta', cur => {
+      if (!cur || cur.hostUid !== old) return undefined;
+      ok = true;
+      return { ...cur, hostUid: uid, appVersion: APP_VERSION, ...(cur.phase === 'play' ? { phase: 'over', ended: cur.gameNo } : {}) };
+    }).catch(e => { ok = false; console.error('takeTable', e); toast('Couldn\'t take over: ' + String(e && (e.code || e.message)).slice(0, 80), 6000); });
+    if (ok) { Net.update(T, { subs: null, claims: null }).catch(() => {}); toast('You\'re the host now'); }
+  }
   async function takeHost(old) {
     await Net.txn(T + '/meta', cur => cur && cur.hostUid === old ? { ...cur, hostUid: uid } : undefined).catch(e => console.error('takeHost', e));
   }
@@ -270,6 +288,8 @@ const Online = (() => {
         busy && meta.appVersion !== APP_VERSION ? h('div', { class: 'ol-sub' }, `This game was started on version ${meta.appVersion}, so it can't go on: end it and start a new one.`) : null,
         inGame && amHost() && meta.appVersion === APP_VERSION ? h('div', { class: 'ol-sub' }, 'You\'re the host: the game waits while you\'re here.') : null,
         busy && (amHost() || !hostHere) ? h('button', { class: 'btn', onclick: () => endGame(true) }, '⏹ End this game') : null,
+        hostStale() ? h('button', { class: 'btn gold', onclick: takeTable }, '👑 Take over the table') : null,
+        hostStale() ? h('div', { class: 'ol-sub' }, !presence[meta.hostUid] ? 'The host has left.' : `The host runs an older version (${(presence[meta.hostUid] || {}).ver || meta.appVersion}).`) : null,
         inGame && !amHost() && meta.appVersion === APP_VERSION ? h('div', { class: 'ol-sub' }, 'A bot plays your hand while you\'re away.') : null,
         canClaim ? h('div', { class: 'ol-sub' }, 'Game in progress: you can take over a bot\'s seat and its hand.') : null,
         amHost() && !busy ? h('button', { class: 'btn gold', disabled: mine < 0, onclick: startGame }, mine < 0 ? 'Sit down to start' : (meta.gameNo ? '▶ Next game' : '▶ Start game')) : null,
