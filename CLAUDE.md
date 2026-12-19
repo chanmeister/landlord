@@ -207,6 +207,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v2.11 (part 34a, Vincent: "tenants will bomb that 2"): `isWinner` ignores bombs, so the v2.10 loser-first lead also fires when
   `bombOutChance() > 0.1`, even if the winner is really sure (no higher card out). His game: leads the 8-straight in all runs.
   Sim 300 seed 7 vs v2.10: 0 illegal/errors (landlord % moved by game divergence only).
+- v2.12: `RELAY_URL` = https://landlord-bug-relay.vpchan.workers.dev/ (on top of another chat's v2.10/v2.11 ai.js changes).
+- v2.13 (part 34, Vincent): 🐞 also in the replay top bar (rpPause, then `bugModal` -> `bugReport(rp.rec, "Replay step i of N, trick T", rp.i)`;
+  live games build the rec as before). Dialog warns "Reports and notes are public". styles.css: replay bar icons 34px under 420px wide
+  (7 icons with Dev on still fit at 360px).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)

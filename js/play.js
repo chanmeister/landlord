@@ -61,6 +61,11 @@ const PlayMode = (() => {
   /* ---------- Layout ---------- */
   // 🐞 Bug report: the game so far as a code (History.toCode works on an unfinished game), plus a note.
   function bugModal() {
+    // In a replay: report the replayed game, with the step being watched; else the live game so far.
+    if (rp) {
+      const tk = History.trickAt(rp.steps, rp.i);
+      return bugReport(rp.rec, `Replay step ${rp.i} of ${rp.steps.length - 1}` + (tk ? `, trick ${tk}` : ''), rp.i);
+    }
     if (!g || !g.initialHands) { UI.toast('Start a game first'); return; }
     const strip = c => ({ id: c.id, p: c.p, suit: c.suit });
     const rec = {
@@ -71,10 +76,15 @@ const PlayMode = (() => {
       plays: (g.played || []).map(e => ({ seat: e.seat, ids: e.combo ? e.combo.cards.map(c => c.id) : null })),
       winner: g.winner == null ? null : g.winner, scores: Object.assign({}, g.scores || {}), autoWin: !!g.autoWin,
     };
+    bugReport(rec, '', rec.plays.length);
+  }
+  function bugReport(rec, where, playNo) {
+    const gameNo = rec.gameNo != null ? rec.gameNo : 0;
     let code; try { code = History.toCode(rec); } catch (e) { UI.toast('Could not make a code for this game'); return; }
     const note = h('textarea', { class: 'codebox', rows: 3, placeholder: 'What went wrong? (optional)' });
-    const text = () => `Landlord bug report (v${APP_VERSION}, game ${gameNo}, play ${rec.plays.length})\n` +
-      (note.value.trim() ? note.value.trim() + '\n' : '') + code;
+    const noteText = () => [where, note.value.trim()].filter(Boolean).join('\n');
+    const text = () => `Landlord bug report (v${APP_VERSION}, game ${gameNo}, play ${playNo})\n` +
+      (noteText() ? noteText() + '\n' : '') + code;
     const copy = async () => {
       let ok = false;
       try { await navigator.clipboard.writeText(text()); ok = true; } catch (e) {}
@@ -92,9 +102,9 @@ const PlayMode = (() => {
     const send = async ev => {
       const b = ev.currentTarget; if (b.disabled) return;
       b.disabled = true;
-      const nt = note.value.trim();
+      const nt = noteText();
       if (nt.length > 1000) { toast('Note too long: 1000 characters max'); b.disabled = false; return; }
-      const res = await sendBug({ code, note: nt, ver: APP_VERSION, game: gameNo, play: rec.plays.length });
+      const res = await sendBug({ code, note: nt, ver: APP_VERSION, game: gameNo, play: playNo });
       if (res === 'failed') { toast('Could not send: use Save or Share'); b.disabled = false; return; }
       toast(res === 'sent' ? 'Bug report sent to Vincent' : 'No connection: it will send next time you\'re online', 2600);
       m.close();
@@ -102,6 +112,7 @@ const PlayMode = (() => {
     let m;
     m = UI.modal([h('h2', {}, '🐞 Report a bug'),
       h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'This sends the game so far as a code, so the bots\' choices can be replayed. Add a note about what looked wrong.'),
+      h('p', { class: 'sub', style: 'margin:0 0 8px;color:#e8b04a' }, '⚠ Reports and notes are public. Don\'t include any private information.'),
       note,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
         h('button', { class: 'btn', onclick: save }, '💾 Save'), h('button', { class: 'btn', onclick: copy }, '📋 Copy'),
@@ -119,6 +130,7 @@ const PlayMode = (() => {
       h('button', { class: 'icon-btn' + (Store.get('rpHands', true) ? ' on' : ''), id: 'rpEye', onclick: rpToggleHands, 'aria-label': 'Show bots\' hands', title: 'Show or hide the bots\' hands' }, '👁'),
       h('button', { class: 'icon-btn', onclick: () => { rpPause(); Replay.codeModal(rp.rec); }, 'aria-label': 'Game code' }, '🔗'),
       h('button', { class: 'icon-btn', id: 'rpDealBtn', style: Dev.on() ? '' : 'display:none', onclick: () => { rpPause(); Replay.dealModal(rp.rec, () => { rpEnd(); }); }, 'aria-label': 'Play this deal', title: 'Play this deal' }, '🎮'),
+      h('button', { class: 'icon-btn', onclick: () => { rpPause(); bugModal(); }, 'aria-label': 'Report a bug', title: 'Report a bug' }, '🐞'),
       h('button', { class: 'icon-btn', id: 'muteBtn', onclick: toggleMute, 'aria-label': 'Sound' }, Sfx.muted() ? '🔇' : '🔊'),
       h('button', { class: 'icon-btn', onclick: () => { rpPause(); App.optionsModal(); }, 'aria-label': 'Options' }, '⚙')) : h('div', { class: 'topbar' },
       h('button', { class: 'icon-btn', onclick: leave, 'aria-label': 'Home' }, '‹'),
