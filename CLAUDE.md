@@ -209,7 +209,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Sim 300 seed 7 vs v2.10: 0 illegal/errors (landlord % moved by game divergence only).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; next: set RELAY_URL once Vincent has the Worker; then read bug-reports/ / Vincent's games / part 20b findings 2-4)
+## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -223,7 +223,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
 7. Replay bug: fixed in v1.98 (see Log).
 8. DONE in v2.07 (see Log): 🐞 Bug Report button (save / copy / share), replacing the in-game ? button.
-9. BUILT in v2.09 (see Log); waiting for Vincent's Worker URL -> set `RELAY_URL` in play.js, bump, release. Was: bug reports saved as files in the repo via a relay. The app can't hold a GitHub key
+9. DONE: v2.12 sets `RELAY_URL` = https://landlord-bug-relay.vpchan.workers.dev/ (Vincent's Worker, 19 Dec). Reports land in bug-reports/ (git fetch to read them). Was: bug reports saved as files in the repo via a relay. The app can't hold a GitHub key
    (public repo: readable by anyone, GitHub secret scanning revokes it). Plan: a free Cloudflare Worker (source in
    `tools/relay/worker.js`, not part of the app) holds a fine-grained GitHub token (Contents read/write on chanmeister/landlord only,
    stored as a Worker secret that Vincent pastes himself; Claude never handles the token). POST {code, note, ver, game, play} ->

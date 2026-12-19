@@ -27,7 +27,7 @@ const PlayMode = (() => {
   const alive = ep => ep === epoch;
 
   /* ---------- Bug reports to GitHub (relay: tools/relay/worker.js, a Cloudflare Worker that holds the GitHub key) ---------- */
-  const RELAY_URL = ''; // the Worker's URL; the 🐙 Send button only shows once this is set
+  const RELAY_URL = 'https://landlord-bug-relay.vpchan.workers.dev/'; // the Worker's URL; the 🐙 Send button only shows once this is set
   const relayOk = () => !!RELAY_URL && location.protocol === 'https:';
   // Returns 'sent', 'queued' (offline / relay down: kept in Store.bugQueue and sent later) or 'failed' (rejected).
   async function sendBug(r) {
