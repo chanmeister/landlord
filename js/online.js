@@ -5,7 +5,10 @@
    Database (/table): meta {hostUid, phase lobby|play|over, gameNo, appVersion}; seats/0-5 {kind human|bot, uid, name, bot};
    presence/{uid} {name} (removed by the server on disconnect); game {no, dir, fb, names, kinds, uids};
    log/{n} {t bid|kitty|play|end, s, v}; actions/{seat} {n, t, v} (a player's move, for the host);
-   priv/{seat} {no, hand, kitty} (that player's cards: only they and the host can read it); secret (host only). */
+   priv/{seat} {no, hand, kitty} (that player's cards: only they and the host can read it); secret (host only).
+   Part B: subs/{seat} 'gone' (dropped: a bot stands in after GRACE) or 'left' (left on purpose); claims/{seat} {uid, name}
+   (a watcher asks the host for a bot's seat mid-game). Rejoining / taking over as host / a new seat = start the table again
+   and catch up from the log at full speed (catching()). presence/{uid} {name, ver}. */
 const Online = (() => {
   const { $, h, toast, confirm } = UI;
   const T = 'table';
@@ -15,6 +18,9 @@ const Online = (() => {
   let uid = null, meta = null, seats = {}, presence = {}, gameInfo = null, offs = [], scr = null, opened = false;
   // the running game
   let gm = null, my = -1, isHost = false, n = 0, log = [], actions = {}, priv = null, waiters = [], gameOffs = [], running = 0, phId = 1000;
+  // part B: who is away (subs), seat requests (claims, host only), moves I sent (to spot a bot move logged in my place)
+  let subs = {}, claims = {}, kitSent = {}, logLoaded = false, sent = {}, gmNames = null, away = {}, hostAway = 0, tick = null, joining = false;
+  const GRACE = (+new URLSearchParams(location.search).get('grace') || 20) * 1000; // ?grace=3 in tests
 
   const v = a => (a - my + 6) % 6; // absolute seat → my view (me = 0)
   const ab = s => (s + my) % 6;    // my view → absolute seat
@@ -36,11 +42,13 @@ const Online = (() => {
     if (!opened) {
       try { uid = await Net.init(); } catch (e) { scr.innerHTML = ''; scr.append(h('div', { class: 'ol-wait' }, 'Couldn\'t reach the online table. Check your connection.'), h('button', { class: 'btn', onclick: close }, 'Back')); return; }
       opened = true;
-      offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); maybeJoin().catch(e => console.error('join', e)); }));
+      offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); hostChanged(); maybeJoin().catch(e => console.error('join', e)); }));
       offs.push(Net.on(T + '/seats', x => { seats = toObj(x); render(); poke(); }));
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; render(); }));
-      offs.push(Net.on(T + '/game', x => { gameInfo = x; render(); maybeJoin().catch(e => console.error('join', e)); }));
-      offs.push(Net.onConnected(c => { if (c) Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest' }); }));
+      offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); }));
+      offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); maybeJoin().catch(e => console.error('join', e)); }));
+      offs.push(Net.onConnected(c => { if (c) Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION }); }));
+      tick = setInterval(watch, 1000);
     }
     render();
   }
@@ -74,35 +82,122 @@ const Online = (() => {
     if (old >= 0 && old !== i) Net.remove(T + '/seats/' + old);
   }
   const stand = () => { const s = seatOf(uid); if (s >= 0) Net.remove(T + '/seats/' + s); };
+    const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
+
+  /* ---------- Part B: away players, rejoining, new seats mid-game, host takeover ---------- */
+  // A watcher asks for a bot's seat mid-game; the host hands it over (seat, hand, middle cards) and we join from the log.
+  let myClaim = -1;
+  async function claim(i) {
+    if (!myName()) { toast('Type your name first'); $('#olName') && $('#olName').focus(); return; }
+    myClaim = i; render();
+    await Net.set(T + '/claims/' + i, { uid, name: myName(), ver: APP_VERSION, g: meta.gameNo }).catch(() => { myClaim = -1; toast('Couldn\'t ask for that seat'); render(); });
+    setTimeout(() => { if (myClaim === i) { myClaim = -1; render(); } }, 8000);
+  }
+  // Back into my game after leaving it (or after a bot stood in for me).
+  function rejoin() { running = 0; maybeJoin(true).catch(e => console.error('join', e)); }
+  // Start this phone's table again from the log (rejoin, or I became / stopped being the host).
+  function restart(msg) {
+    if (!running || joining) return;
+    if (msg) toast(msg);
+    running = 0; hostG = null;
+    maybeJoin(true).catch(e => console.error('join', e));
+  }
+  // A bot took my seat while this phone was still playing (I was offline too long): catch up again.
+  function bumped() { if (running && gm && meta && meta.phase === 'play' && subs[my] === 'gone' && !$('#play').classList.contains('hidden')) restart('You were offline: catching up'); }
+  // The host changed while I'm playing: the new host takes over the game, the old one carries on as a player.
+  function hostChanged() { if (running && gm && meta && meta.phase === 'play' && meta.gameNo === gm.no && isHost !== (meta.hostUid === uid) && !$('#play').classList.contains('hidden')) restart(meta.hostUid === uid ? 'You are now the host' : null); }
+  // Keep the running game's seats/names up to date (a watcher took a bot's seat).
+  function liveGame() {
+    const x = gameInfo;
+    if (!gm || !x || x.no !== gm.no) return;
+    gm.kinds = x.kinds; gm.uids = x.uids; gm.names = x.names;
+    if (gmNames) for (let k = 1; k < 6; k++) gmNames[k] = x.names[ab(k)];
+  }
+  // Every second: the host puts bots in for players who have been gone for GRACE and hands out claimed seats;
+  // the other players take over as host if the host has been gone for GRACE.
+  function watch() {
+    if (!uid || !meta) return;
+    const t = Date.now(), phase = meta.phase, gi = gameInfo, playing = phase === 'play' && gi && gi.no === meta.gameNo;
+    if (amHost() && playing) {
+      for (let a = 0; a < 6; a++) {
+        if (gi.kinds[a] !== 'human' || subs[a] || gi.uids[a] === uid || presence[gi.uids[a]]) { delete away[a]; continue; }
+        away[a] = away[a] || t;
+        if (t - away[a] >= GRACE) { delete away[a]; Net.set(T + '/subs/' + a, 'gone').catch(() => {}); }
+      }
+      for (const [a, c] of Object.entries(claims)) handOver(+a, c);
+      // Make sure every player who gets middle cards can read them (a seat handed over around the kitty step).
+      const g = hostG;
+      if (g && g.kittyKeep && g.no === gi.no) for (const [s, ks] of [[g.bidder, g.kittyKeep.bidder], [g.partner, g.kittyKeep.partner]]) {
+        const a = ab(s);
+        if (a !== my && gi.kinds[a] === 'human' && kitSent[a] !== gi.uids[a]) { kitSent[a] = gi.uids[a]; Net.set(T + '/priv/' + a + '/kitty', { no: gi.no, ids: ids(ks) }).catch(() => { kitSent[a] = null; }); }
+      }
+    }
+    if (meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
+      hostAway = hostAway || t;
+      if (t - hostAway < GRACE) return;
+      // The first seated player who is here takes over (in the running game: the first one playing).
+      const here = [0, 1, 2, 3, 4, 5].map(a => playing ? { kind: gi.kinds[a], uid: gi.uids[a] } : seats[a]).filter(s => s && s.kind === 'human' && presence[s.uid] && !(playing && subs[[0, 1, 2, 3, 4, 5].find(a => gi.uids[a] === s.uid)] === 'left'));
+      if (here.length && here[0].uid === uid) { hostAway = 0; takeHost(meta.hostUid); }
+    } else hostAway = 0;
+  }
+  async function takeHost(old) {
+    await Net.txn(T + '/meta', cur => cur && cur.hostUid === old ? { ...cur, hostUid: uid } : undefined).catch(e => console.error('takeHost', e));
+  }
+  // Host: give a claimed bot seat to the watcher who asked.
+  let handing = {};
+  async function handOver(a, c) {
+    if (handing[a]) return;
+    const gi = gameInfo, g = hostG;
+    if (g && g.phase === 'kitty') return; // the middle cards are being handed out: next second
+    const ok = c && gi && g && c.g === gi.no && gi.kinds[a] === 'bot' && !gi.uids.includes(c.uid) && c.ver === APP_VERSION;
+    handing[a] = true;
+    const up = { ['claims/' + a]: null };
+    if (ok) {
+      const s = v(a), kit = g.kittyKeep ? (s === g.bidder ? g.kittyKeep.bidder : s === g.partner ? g.kittyKeep.partner : null) : null;
+      up['game/kinds/' + a] = 'human'; up['game/uids/' + a] = c.uid; up['game/names/' + a] = c.name;
+      up['seats/' + a] = { kind: 'human', uid: c.uid, name: c.name };
+      up['priv/' + a] = { no: gi.no, hand: ids(g.initialHands[s]), ...(kit ? { kitty: { no: gi.no, ids: ids(kit) } } : {}) };
+      up['actions/' + a] = null;
+    }
+    await Net.update(T, up).catch(e => console.error('handOver', e));
+    handing[a] = false;
+  }
 
   function render() {
     if (!scr || scr.classList.contains('hidden') || !uid) return;
     const phase = meta ? meta.phase : 'lobby', mine = seatOf(uid), hostHere = meta && presence[meta.hostUid];
     const busy = phase === 'play';
+    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost();
+    const inGame = busy && gameInfo && gameInfo.uids && gameInfo.uids.includes(uid);
+    const canClaim = busy && !inGame && !verBad && gameInfo && gameInfo.no === meta.gameNo;
     const status = !meta ? 'Opening the table…' : busy ? `Game ${meta.gameNo} in progress` : meta.gameNo ? `Between games (game ${meta.gameNo} finished)` : 'Waiting for players';
     const seatEl = i => {
       const s = seats[i], me = s && s.uid === uid, bot = s && s.kind === 'bot';
-      const online = s && !bot && presence[s.uid];
+      const online = s && !bot && presence[s.uid], sub = busy && s && !bot && subs[i];
+      const asked = claims[i] || (busy && myClaim === i);
       return h('div', { class: 'ol-seat' + (me ? ' me' : '') + (s ? '' : ' empty') },
-        h('div', { class: 'ol-av' }, !s ? '·' : bot ? '🤖' : '👤'),
-        h('div', { class: 'ol-nm' }, s ? s.name : 'Empty seat'),
-        h('div', { class: 'ol-sub' }, !s ? 'a bot plays here' : bot ? 'bot' : (me ? 'you' : online ? 'player' : 'player · offline') + (meta && s.uid === meta.hostUid ? ' · host' : '')),
-        !busy && !me && (!s || bot) ? h('button', { class: 'btn sm', onclick: () => sit(i) }, 'Sit here') : null,
+        h('div', { class: 'ol-av' }, !s ? '·' : bot || sub ? '🤖' : '👤'),
+        h('div', { class: 'ol-nm' }, s ? (sub ? '🤖 for ' + s.name : s.name) : 'Empty seat'),
+        h('div', { class: 'ol-sub' }, !s ? 'a bot plays here' : bot ? 'bot' : (me ? 'you' : sub === 'left' ? 'player · left' : online ? 'player' : 'player · offline') + (meta && s.uid === meta.hostUid ? ' · host' : '')),
+        !busy && !me && (!s || bot) ? h('button', { class: 'btn sm', disabled: !!verBad, onclick: () => sit(i) }, 'Sit here') : null,
+        canClaim && bot ? h('button', { class: 'btn sm', disabled: !!asked, onclick: () => claim(i) }, asked ? 'Asking…' : 'Take this seat') : null,
         !busy && me ? h('button', { class: 'btn sm ghost', onclick: stand }, 'Stand up') : null);
     };
     const watching = Object.entries(presence).filter(([u]) => seatOf(u) < 0).map(([u, p]) => (p && p.name) || 'Guest');
-    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost();
-    const inGame = busy && gameInfo && gameInfo.uids && gameInfo.uids.includes(uid);
     scr.innerHTML = '';
     scr.append(...[
       h('div', { class: 'ol-top' }, h('button', { class: 'btn sm ghost', onclick: close }, '‹ Home'), h('b', {}, '🌐 Online table')),
       h('div', { class: 'ol-status' }, status),
-      verBad ? h('div', { class: 'ol-warn' }, `The host's app is version ${meta.appVersion}; you have ${APP_VERSION}. Everyone needs the same version: whoever has the older one, close and reopen the app.`) : null,
+      verBad ? h('div', { class: 'ol-warn' }, newer(APP_VERSION, meta.appVersion)
+        ? `The host has an older version (${meta.appVersion}; you have ${APP_VERSION}). They need to close and reopen the app to update before you can play.`
+        : `This table runs version ${meta.appVersion}; you have ${APP_VERSION}. Close and reopen the app to update before playing.`) : null,
       h('label', { class: 'ol-name' }, 'Your name ', h('input', { id: 'olName', maxlength: 14, value: myName(), placeholder: 'Name', onchange: e => setName(e.target.value) })),
       h('div', { class: 'ol-seats' }, [0, 1, 2, 3, 4, 5].map(seatEl)),
       h('div', { class: 'ol-watch' }, watching.length ? '👀 Watching: ' + watching.join(', ') : ''),
       h('div', { class: 'ol-actions' },
-        inGame ? h('div', { class: 'ol-sub' }, 'You left this game; you can rejoin from the next one.') : null,
+        inGame ? h('button', { class: 'btn gold', onclick: rejoin }, '↩ Back to the game') : null,
+        inGame ? h('div', { class: 'ol-sub' }, 'A bot plays your hand while you\'re away.') : null,
+        canClaim ? h('div', { class: 'ol-sub' }, 'Game in progress: you can take over a bot\'s seat and its hand.') : null,
         amHost() && !busy ? h('button', { class: 'btn gold', disabled: mine < 0, onclick: startGame }, mine < 0 ? 'Sit down to start' : (meta.gameNo ? '▶ Next game' : '▶ Start game')) : null,
         !amHost() && !busy && meta && !hostHere ? h('button', { class: 'btn', onclick: () => claimHost(true) }, 'Host has left: take over as host') : null,
         !amHost() && !busy && hostHere ? h('div', { class: 'ol-sub' }, `${(presence[meta.hostUid] || {}).name || 'The host'} starts the game. Empty seats get bots.`) : null),
@@ -114,6 +209,8 @@ const Online = (() => {
   async function startGame() {
     const mine = seatOf(uid);
     if (!amHost() || mine < 0) return;
+    const old = Object.values(seats).filter(s => s.kind === 'human' && presence[s.uid] && presence[s.uid].ver !== APP_VERSION).map(s => s.name);
+    if (old.length) { toast(`${old.join(', ')} must close and reopen the app to update first`); return; }
     // Bots fill the empty seats: a random draw of the bots not already at the table.
     const all = Bots.list(), taken = new Set(Object.values(seats).filter(s => s.kind === 'bot').map(s => s.name));
     const pool = all.map((b, i) => i).filter(i => !taken.has(all[i].name));
@@ -122,30 +219,47 @@ const Online = (() => {
     for (let i = 0; i < 6; i++) st[i] = seats[i] || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
     const no = (meta.gameNo || 0) + 1, dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
     my = mine;
-    hostG = Game.create({ dir, firstBidder: v(fb) });
+    hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;
     const up = {};
     for (let i = 0; i < 6; i++) { up['seats/' + i] = st[i]; up['priv/' + i] = st[i].kind === 'human' ? { no, hand: ids(hostG.hands[v(i)]) } : null; up['actions/' + i] = null; }
     up.secret = { no, hands: [0, 1, 2, 3, 4, 5].map(i => ids(hostG.hands[v(i)])), kitty: ids(hostG.kitty) };
-    up.log = null;
+    up.log = null; up.subs = null; up.claims = null;
     up.game = { no, dir, fb, names: [0, 1, 2, 3, 4, 5].map(i => st[i].name), kinds: [0, 1, 2, 3, 4, 5].map(i => st[i].kind), uids: [0, 1, 2, 3, 4, 5].map(i => st[i].uid || ''), bots: [0, 1, 2, 3, 4, 5].map(i => st[i].kind === 'bot' ? st[i].bot : -1) };
     up.meta = { ...meta, phase: 'play', gameNo: no, appVersion: APP_VERSION, hostUid: uid };
     await Net.update(T, up).catch(e => { console.error('startGame', e); toast('Couldn\'t start the game'); });
   }
 
   /* ---------- Every seated phone: join the running game ---------- */
-  async function maybeJoin() {
+  // Join (or rejoin) the running game I have a seat in. Not after leaving it on purpose, unless asked (force).
+  async function maybeJoin(force) {
     const gi = gameInfo;
-    if (!gi || !meta || meta.phase !== 'play' || gi.no !== meta.gameNo || running === gi.no) return;
+    if (!gi || !meta || meta.phase !== 'play' || gi.no !== meta.gameNo || running === gi.no || joining) return;
     const s = gi.uids.indexOf(uid);
     if (s < 0) return; // watching (spectators come in part C)
-    running = gi.no;
+    if (subs[s] === 'left' && !force) { render(); return; }
+    if (meta.appVersion !== APP_VERSION) { render(); return; }
+    running = gi.no; joining = true; myClaim = -1;
+    try {
     gameOffs.forEach(f => f()); gameOffs = []; waiters = [];
-    gm = gi; my = s; isHost = meta.hostUid === uid; n = 0; log = []; actions = {}; priv = null;
-    gameOffs.push(Net.on(T + '/log', x => { log = Array.isArray(x) ? x : x ? Object.keys(x).sort((a, b) => a - b).map(k => x[k]) : []; poke(); }));
-    if (isHost) gameOffs.push(Net.on(T + '/actions', x => { actions = toObj(x); poke(); }));
+    gm = { ...gi }; my = s; isHost = meta.hostUid === uid; n = 0; log = []; actions = {}; priv = null; logLoaded = false; sent = {}; claims = {}; kitSent = {};
+    gameOffs.push(Net.on(T + '/log', x => { log = Array.isArray(x) ? x : x ? Object.keys(x).sort((a, b) => a - b).map(k => x[k]) : []; logLoaded = true; checkSent(); poke(); }));
+    if (isHost) {
+      gameOffs.push(Net.on(T + '/actions', x => { actions = toObj(x); poke(); }));
+      gameOffs.push(Net.on(T + '/claims', x => { claims = toObj(x); render(); }));
+    }
     else gameOffs.push(Net.on(T + '/priv/' + my, x => { priv = x; poke(); }));
+    if (subs[s]) await Net.remove(T + '/subs/' + s).catch(() => {}); // I'm back: no bot for me
+    await until(() => logLoaded || undefined);
     let g;
-    if (isHost && hostG) g = hostG;
+    if (isHost && hostG && hostG.no === gi.no) g = hostG;
+    else if (isHost) { // I took over as host: the whole deal is in secret
+      const sec = await Net.get(T + '/secret');
+      if (!sec || sec.no !== gi.no) throw new Error('no secret for game ' + gi.no);
+      g = Game.create({ dir: gi.dir, firstBidder: v(gi.fb) });
+      g.hands = [0, 1, 2, 3, 4, 5].map(k => Engine.sortCards(sec.hands[ab(k)].map(card)));
+      g.initialHands = g.hands.map(x => x.slice());
+      g.kitty = sec.kitty.map(card); g.dealOrder = null;
+    }
     else {
       const p = await until(() => priv && priv.no === gi.no ? priv : undefined);
       g = Game.create({ dir: gi.dir, firstBidder: v(gi.fb) });
@@ -153,12 +267,24 @@ const Online = (() => {
       g.initialHands = g.hands.map(x => x.slice());
       g.kitty = ph(6); g.dealOrder = null;
     }
+    if (isHost) { g.no = gi.no; hostG = g; }
     const all = Bots.list();
-    const names = [0, 1, 2, 3, 4, 5].map(k => gi.names[ab(k)]);
+    const names = gmNames = [0, 1, 2, 3, 4, 5].map(k => gi.names[ab(k)]);
     const bots = [1, 2, 3, 4, 5].map(k => gi.kinds[ab(k)] === 'bot' ? all[gi.bots[ab(k)]] || all.find(b => b.name === gi.names[ab(k)]) || all[0] : null);
     $('#online').classList.add('hidden');
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
     PlayMode.startNet({ g, names, bots, net: api, gameNo: gi.no });
+    } catch (e) { running = 0; throw e; } finally { joining = false; }
+  }
+  // A move I sent came back in the log as something else (a bot played for me while I was away): catch up again.
+  function checkSent() {
+    for (const i of Object.keys(sent)) {
+      const e = log[i];
+      if (!e || e.g !== gm.no) continue;
+      const same = JSON.stringify(e.v == null ? null : e.v) === sent[i];
+      delete sent[i];
+      if (!same) { setTimeout(() => restart('A bot played for you while you were away: catching up'), 0); return; }
+    }
   }
 
   /* ---------- The game log (what play.js calls) ---------- */
@@ -167,19 +293,31 @@ const Online = (() => {
   async function nextLog() { const i = n; const e = await until(() => log[i] && log[i].g === gm.no ? log[i] : undefined); n++; return e; }
   const api = {
     get host() { return isHost; },
-    isBot: s => gm.kinds[ab(s)] === 'bot',
+    // A bot plays this seat (a bot seat, or a bot standing in for a player who is away).
+    isBot: s => gm.kinds[ab(s)] === 'bot' || !!subs[ab(s)],
+    // The next move is already in the log (rejoining / new host): play.js takes it from there, at full speed.
+    catching: () => !!(log[n] && log[n].g === gm.no),
+    // The name on a seat: "🤖 for Ann" while a bot plays for a player who is away.
+    label: s => { const a = ab(s); return gm.kinds[a] === 'bot' ? gm.names[a] : subs[a] ? '🤖 for ' + gm.names[a] : gm.names[a]; },
     // My own move (already applied on this phone).
     mine(t, val) {
       if (isHost) pushLog(t, 0, val);
-      else { Net.set(T + '/actions/' + my, { n, t, g: gm.no, v: val == null ? null : val }); n++; }
+      else { sent[n] = JSON.stringify(val == null ? null : val); Net.set(T + '/actions/' + my, { n, t, g: gm.no, v: val == null ? null : val }); n++; checkSent(); }
     },
     // Another seat's move: the host plays bots / waits for players and logs it; other phones read it from the log.
     // before(val) runs on the host before the move is logged (used to send the middle cards privately).
     async other(t, s, botFn, before) {
       let val;
+      if (api.catching()) { const e = log[n]; n++; return e.v == null ? null : e.v; } // already played (catching up)
       if (isHost) {
         if (gm.kinds[ab(s)] === 'bot') val = botFn();
-        else { const i = n, a = ab(s); const x = await until(() => { const q = actions[a]; return q && q.n === i && q.g === gm.no && q.t === t ? q : undefined; }); val = x.v == null ? null : x.v; }
+        else {
+          const i = n, a = ab(s);
+          // the player's move, or a bot's if they are away (or go away while we wait)
+          const x = await until(() => { const q = actions[a]; return q && q.n === i && q.g === gm.no && q.t === t ? q : subs[a] ? { bot: true } : undefined; });
+          if (n !== i) return null; // the table was restarted meanwhile
+          val = x.bot ? botFn() : x.v == null ? null : x.v;
+        }
         if (before) await before(val);
         pushLog(t, s, val);
         return val;
@@ -210,8 +348,11 @@ const Online = (() => {
         return Engine.sortCards([...hd, ...extra].filter(c => !gone.has(c.id)));
       });
     },
-    // Back to the lobby (the seat stays: dropping out and bots standing in come in part B).
-    lobby() { open(); },
+    // Back to the lobby in the middle of a game: a bot plays for me until I come back (↩ Back to the game).
+    lobby() {
+      if (meta && meta.phase === 'play' && gm && gm.no === meta.gameNo) Net.set(T + '/subs/' + my, 'left').catch(() => {});
+      open();
+    },
     next() { startGame(); },
   };
 

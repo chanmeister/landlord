@@ -36,7 +36,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | helper.js | Live game helper for real games (enter your hand, track cards, advice). |
 | app.js | Home screen, ⚙ Options, Bots menu. |
 | net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
-| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). |
+| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
 | backup.js | Export/Import of all saved data. |
 
@@ -252,6 +252,21 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   The "Aggressive gamble" pass now needs a mate with !cantBeat and followChance >= 0.3; the part 29 "leave it to a teammate later"
   defence also skips a mate who cantBeat. Tested on his game with freeBeat forced off: gamble 4/12 -> 0/12. Sims 300 seeds 7/11:
   0 illegal/errors, teammate bombs not out 5/5.
+- v3.03 (part 40, multiplayer B): online.js. Presence {name, ver}. `watch()` (1 s): the host sets `subs/{seat}` = 'gone' for a
+  game player whose presence has been missing GRACE (20 s; `?grace=3` in tests) and a bot (the seat's drawn bot, else a default
+  profile) plays for them (`isBot` counts subs; host `other()` waits for an action OR a sub). Leaving mid-game (‹ Home) sets 'left'.
+  Rejoin = start the table again (`restart`/`maybeJoin(force)`): clear my sub, wait for the log, replay it at full speed
+  (`catching()` = log[n] exists; play.js `quick()` zeroes wait/fly, routes my own turns and the pickup to the log). Auto-rejoin on
+  opening the lobby unless 'left' (then "↩ Back to the game"). A phone still open while a bot played for it spots it (`sent` vs log,
+  or subs[my]='gone') and restarts. Host takeover: when meta.hostUid's presence is gone GRACE, the first present seated player
+  (game order) takes it by txn; every phone restarts on a host change (new host rebuilds g from `secret`). Mid-game seats
+  (Vincent: yes): a watcher writes `claims/{seat}` on a bot seat; the host (not during the kitty step) sets game kinds/uids/names,
+  seats, priv {hand, kitty}; the host also re-sends middle cards to any human bidder/partner (`kitSent`). Version check: sitting/
+  joining blocked when meta.appVersion differs (message says who must update); the host can't start while a seated player's
+  presence ver differs. Seat label "🤖 for <name>" (play.js `net.label`, lobby). Rules: meta writable when the host is gone (any
+  phase), new `subs` and `claims` nodes (Vincent must paste the rules again). Tests: Playwright /tmp/t/mp.js + auto.js (4 contexts,
+  auto-player, emulators): drop + sub in ~4 s, rejoin, Dan takes a bot seat, leave/return, host drops -> seat 1 hosts, old host
+  returns as a player, a phone offline 8 s with the page open -> sub, back; all phones show the same result; 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
@@ -297,7 +312,7 @@ Design (clean separation; engine.js / ai.js / game.js unchanged):
 Parts (estimates, each its own chat; offer to update this file at ~80k):
 - A (~120-150k): Vincent's Firebase setup, net.js, lobby (see the table, sit, spectate, leave), host starts a game with bots filling
   seats, full game played across phones with private hands. Test with 2-3 Playwright browser contexts against the real database.
-- B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
+- B: DONE in v3.03 (see Log). B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
 - C (~80-120k): spectators, rotation (rule from Vincent), shared scoreboard, bot labels everywhere, polish + release.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)

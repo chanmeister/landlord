@@ -1,6 +1,10 @@
 /* ===== Play vs bots ===== */
 const PlayMode = (() => {
-  const { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, L, localRect } = UI;
+  const { $, h, cardEl, toast, modal, confirm, confetti, L, localRect } = UI;
+  // Online: while catching up from the game log (rejoining, new host) everything happens at once.
+  const quick = () => !!(net && net.catching());
+  const wait = ms => UI.wait(quick() ? 0 : ms);
+  const fly = (c, from, to, o = {}) => UI.fly(c, from, to, quick() ? { ...o, dur: 1, delay: 0 } : o);
   let table = null; // bots for this game: names and personalities are fixed when a game starts
   let seating = null; // which bot sits in which seat: 5 of the bots drawn at random, in random seats, for every new game
   let pick = null; // Choose bots: indices of the 5 bots chosen on the home screen (null = Random bots)
@@ -314,6 +318,7 @@ const PlayMode = (() => {
       if (c) c.textContent = s === 0 ? (g.hands[0].length ? `· ${g.hands[0].length}` : '') : g.hands[s].length;
       if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
       const seat = s === 0 ? $('#meWho') : $('#seat' + s);
+      if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; }
       seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
       const r = $('#role' + s);
       if (r && g.bidder !== null) {
@@ -708,7 +713,7 @@ const PlayMode = (() => {
       let amount;
       const scripted = g.scriptBids && g.scriptBids.length ? g.scriptBids.shift() : null;
       if (scripted) { await wait(delay()); amount = scripted.amount; } // a saved deal, keeping its bids
-      else if (s === 0) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
+      else if (s === 0 && !quick()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
       else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s))); }
       else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
       if (!alive(ep)) return;
@@ -785,7 +790,7 @@ const PlayMode = (() => {
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k} (as in the saved game).`;
       await wait(1100);
     }
-    else if (g.bidder === 0) {
+    else if (g.bidder === 0 && !quick()) {
       // I choose exactly which cards to take; put them first so the rest of the game (and replays) sees take = first k.
       const idx = await humanKitty(panel, els);
       k = idx.length;
@@ -899,6 +904,7 @@ const PlayMode = (() => {
       allBtn.onclick = () => items.forEach(take);
       panel.append(h('div', { class: 'bidrow' }, allBtn));
       upd();
+      if (quick()) items.forEach(take); // online, catching up: the game has moved on
     });
   }
 
@@ -941,7 +947,7 @@ const PlayMode = (() => {
       undoSnap();
       const s = g.turn;
       let res;
-      if (s === 0) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
+      if (s === 0 && !quick()) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
       else if (net) { // online: someone else's move, from the host (bots, checked moves) or the log
         if (net.host && net.isBot(s)) await wait(delay());
         if (!alive(ep)) return;
@@ -949,7 +955,8 @@ const PlayMode = (() => {
         if (!alive(ep)) return;
         let cards = null;
         if (v && v.length) {
-          if (net.host) { const hd = new Map(g.hands[s].map(c => [c.id, c])); cards = v.map(id => hd.get(id)).filter(Boolean); }
+          const hm = new Map(g.hands[s].map(c => [c.id, c]));
+          if (net.host || v.every(id => hm.has(id))) cards = v.map(id => hm.get(id)).filter(Boolean); // cards I can see (host, or my own when catching up)
           else { cards = v.map(net.card); const hd = g.hands[s].slice(); hd.splice(0, cards.length); g.hands[s] = Engine.sortCards([...hd, ...cards]); } // swap unseen cards for the real ones
         }
         res = Game.play(g, s, cards);
