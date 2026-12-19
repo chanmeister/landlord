@@ -302,6 +302,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   version is newer: unregister the service worker, clear caches, reload); sw.js CACHE landlord-v3 (drops old cached copies) and fetch `cache: 'reload'` (Vincent: F5 kept giving the old version, Ctrl+F5 the new: the SW's no-cache fetch got stale copies).
   `startGame` failure (the server refused the write; Firebase shows it locally first, so the host's table had started alone):
   toast with the reason and the host goes back to the lobby. Mixed versions keep a player out of a game by design (v3.03).
+- v3.09 (Vincent: F5 still reverted to an old version after 3.08, Ctrl+F5 fixed it): sw.js CACHE landlord-v4, install caches
+  with `cache: 'reload'` (it used to fill the new cache from the browser's HTTP cache, i.e. stale copies), the v3.08 edit had commented
+  out `clearTimeout(t)` (restored); app.js registers with `updateViaCache: 'none'` and calls `reg.update()` on every load.
+  Tested (Playwright, SW on localhost): change app.js on the server, plain reload shows the new version.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
