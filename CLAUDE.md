@@ -280,6 +280,17 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   lobby says so instead of a dead "↩ Back to the game"; the host leaving the table pauses the game (message says so). Version
   text at the bottom of the lobby. Tests: /tmp/t/end.js (auto end 3.6 s, End button sends Ben to the lobby, Back works,
   old-version game shows End only) + mp.js full run, 0 errors.
+- v3.06 (part 41, part 20b findings 2 + 4): (2) ai.js `onlyLeadWhy(c, back)`: leading a low single/pair (<= 8) now says it
+  "can hardly ever beat anyone else's play, so leading it is the only way to get rid of it" (leadReason default, weakFirst and the
+  sure-winner "weaker first" lead); the K/A-as-winner half was already fixed by `isWinner` (v2.10/v2.11). (4) Follow on an
+  opponent's trick (after the block section): a teammate later on the trick with finishProb >= 0.05 -> `mateGoes(c)` = their
+  chance to go out over c, by 60 seeded deals where each opponent between covers with its highest non-bomb play of the size,
+  then finishProb over the bar left. Shed the lowest true spare (a plan combo of its own, no 2/joker/bomb, cost <= base + 0.3)
+  if mateGoes(target) - mateGoes(c) <= 0.04 + 0.05*aggr (min 0.01); else pass if mateGoes(target) >= 0.15 ("pass so you don't
+  raise the bar for them"). Before, Chucky put his 10 on May's 3 even with Nick (1 card) right after him. Hand tests
+  /tmp/t/h.js + h2.js (20b position: sheds the 10 with Mandy/Jono between; passes with no one between; Jono on 2-4 cards and
+  a Rock passes, others shed). Sims 300 games look-ahead off old/new: 0 illegal/errors, teammate bombs not out 1/5 -> 3/4,
+  landlords at 3 48.1 -> 50.9% / 43.2 -> 42.0% (seeds 7/11); the branch fires ~21 and 13 times per 300 games.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
@@ -328,7 +339,7 @@ Parts (estimates, each its own chat; offer to update this file at ~80k):
 - B: DONE in v3.03 (see Log). B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
 - C (~80-120k): spectators, rotation (rule from Vincent), shared scoreboard, bot labels everywhere, polish + release.
 
-## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)
+## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b finding 3)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -387,7 +398,7 @@ Takeaways: holding the LEAD is what makes a player dangerous; with 5 cards and t
 the lead, shapes they can make), and the main defence is not letting them win a trick, not only blocking 1-2 card finishes.
 Agree the strategy with Vincent before changing ai.js (his part 23 notes: nearly-out on 5-card hands, splitting the joker bomb).
 
-## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; 1 fixed in v1.95, 2-4 open)
+## Part 20b findings (Vincent, from a sim game: tools/sim.js seed 7, 300 games, look-ahead off; 1 fixed in v1.95; 2 and 4 in v3.06 (the K/A half of 2 by `isWinner`, v2.10/v2.11); 3 is a general strategy note, still open)
 Position: Chucky (bidder, bid 5, took 5) 15 cards 44444 55 66 77 88 10 Q; Nick (partner) 1 card Q; May (tenant) 3 K; Mandy (tenant)
 3333 9 10 KK A 2; order May > Chucky > Mandy > Jono > Nick. 3 jokers and four 2s already played.
 May led single 3, Chucky passed, Mandy bombed 3333 ("opponent with 1 card could go out: bomb to stop them").

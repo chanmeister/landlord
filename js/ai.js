@@ -375,7 +375,7 @@ const AI = (() => {
     const myTeam = ctx.teamOf(ctx.me);
     const minOpp = Math.min(...Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0).map(s => ctx.counts[s]));
     if (weak.n <= 2 && minOpp <= 3 && hand.length > 6) return r;
-    return { play: weak, why: `Lead your weaker ${E.describe(weak)} first: if anyone beats it, your ${E.describe(c)} can take the lead back.` };
+    return { play: weak, why: weak.n <= 2 && weak.key[0] <= 8 ? onlyLeadWhy(weak, c) : `Lead your weaker ${E.describe(weak)} first: if anyone beats it, your ${E.describe(c)} can take the lead back.` };
   }
 
   /* ---- Bot Plan step 2: look-ahead. Near the end of a hand, deal the unseen cards out at random many times
@@ -920,7 +920,7 @@ const AI = (() => {
         // lead the weak one first. If anyone beats it, the winner takes the lead back.
         if (pl.length > 1 && wins.length && losers.length === 1) {
           const lo = losers[0], back = wins.find(w => w.n === lo.n && E.beats(w, lo));
-          if (back) return { play: lo, why: `Lead your weaker ${E.describe(lo)} first: if anyone beats it, your ${E.describe(back)} takes the lead back.` };
+          if (back) return { play: lo, why: lo.n <= 2 && lo.key[0] <= 8 ? onlyLeadWhy(lo, back) : `Lead your weaker ${E.describe(lo)} first: if anyone beats it, your ${E.describe(back)} takes the lead back.` };
         }
         if (pl.length > 1 && wins.length && losers.length <= 1) {
           // Part 34 (Vincent): a bet winner (a 2 with one joker still out) isn't sure. Lead the real sure winners first;
@@ -1067,6 +1067,54 @@ const AI = (() => {
         : pick.r > 0 ? whyBlock.replace(/: .*/, `: block with your ${lc(E.describe(pick.c))}; it very likely holds, so keep your bomb.`) : whyBlock };
     }
 
+    // Part 20b finding 4 (Vincent): a teammate who acts later on this opponent's trick could go out on it. Passing
+    // keeps the bar low for them; playing raises it. But if an opponent acts between us, they'll likely cover it anyway
+    // to stop my teammate, so shedding my lowest spare single/pair costs little. Weigh it, don't flag it: the teammate's
+    // chance of going out on this trick if I pass vs if I shed (each times the chance the opponents between don't cover).
+    if (!partnerLeads && !E.isBomb(target)) {
+      const mt = ctx.order.filter(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > 0)
+        .map(s => ({ s, p: finishProb(target, s) })).filter(m => m.p >= 0.05).sort((a, b) => b.p - a.p)[0];
+      if (mt) {
+        const between = ctx.order.slice(0, ctx.order.indexOf(mt.s)).filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+        // Seeded deals of the unseen cards to the opponents between: each covers with its highest play of the size
+        // (blocking my teammate), so my play only matters when they can't beat it. Then the teammate's chance over the
+        // bar that's left (counted cards for 1-2 cards, the shape read for more).
+        const fpMemo = new Map(), fp = c => { const k = c.key.join() + '|' + c.n; if (!fpMemo.has(k)) fpMemo.set(k, finishProb(c, mt.s)); return fpMemo.get(k); };
+        const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < unseen(p); i++) pool.push(p);
+        const need = between.reduce((a, s) => a + ctx.counts[s], 0);
+        const mateGoes = c => {
+          if (!between.length) return fp(c);
+          if (pool.length < need) return 0;
+          let st = (pool.length * 40503 + c.key[0] * 61 + c.n) >>> 0, t = 0;
+          const rnd = () => { st = (Math.imul(st, 1103515245) + 12345) >>> 0; return st / 4294967296; };
+          const N = 60;
+          for (let d = 0; d < N; d++) {
+            for (let i = 0; i < need; i++) { const j = i + Math.floor(rnd() * (pool.length - i)); const x = pool[i]; pool[i] = pool[j]; pool[j] = x; }
+            let bar = c, k = 0;
+            for (const s of between) {
+              const h = pool.slice(k, k + ctx.counts[s]).map((p, i) => ({ p, id: 'm' + i, suit: '' })); k += ctx.counts[s];
+              const up = E.allPlays(h, bar, { allKickers: false }).filter(x => !E.isBomb(x));
+              if (up.length) bar = up.sort((a, b) => b.key[0] - a.key[0])[0];
+            }
+            t += fp(bar);
+          }
+          return t / N;
+        };
+        const p0 = mateGoes(target);
+        const tol = Math.max(0.01, 0.04 + 0.05 * aggr);
+        // Only a true spare: a play the plan makes on its own (not a card out of a pair, set or bomb), and never a 2 or joker.
+        const pk = c => c.cards.map(x => x.p).sort((a, b) => a - b).join();
+        const own = new Set(plan(hand).filter(d => !E.isBomb(d) && d.n === target.n).map(pk));
+        const shed = scored.filter(x => !E.isBomb(x.c) && x.c.key[0] < 15 && x.cost <= baseCost + 0.3 && own.has(pk(x.c)))
+          .sort((a, b) => a.c.key[0] - b.c.key[0]).find(x => p0 - mateGoes(x.c) <= tol);
+        const who = nm(mt.s) === 'You' ? 'Your teammate' : nm(mt.s);
+        const opp = between.length === 1 && ctx.names && ctx.names[between[0]] && ctx.names[between[0]] !== 'You' ? ctx.names[between[0]] + ' plays' : between.length === 1 ? 'an opponent plays' : 'opponents play';
+        if (shed) return { play: shed.c, why: between.length ? `${who} could go out, but ${opp} before them and will likely cover this anyway: shed your ${lc(E.describe(shed.c))}.`
+          : `${who} could go out on this either way: shed your ${lc(E.describe(shed.c))}.` };
+        if (p0 >= 0.15) return { play: null, why: `${who} could go out on this trick: pass so you don't raise the bar for them.` };
+      }
+    }
+
     // Big bidder holding the trick: never hand them the lead.
     // Part 31: at 6-7 this covers either landlord, and the bar for spending 2s/jokers/bombs rises with the bid.
     const lordHolds = myTeam === 'T' && ctx.teamOf(lastSeat) !== myTeam;
@@ -1166,10 +1214,19 @@ const AI = (() => {
     return { play: null, why: 'Pass.' };
   }
 
+  // Part 20b finding 2 (Vincent): a low single or pair hardly ever beats anyone else's play, so it only gets out as a
+  // lead. That is the reason to lead it, not hoping a K or A wins the lead back (someone nearly always has a 2 or joker).
+  function onlyLeadWhy(c, back) {
+    const d = E.describe(c), t = d.charAt(0).toLowerCase() + d.slice(1);
+    return `Lead your ${t} while you have the lead: it can hardly ever beat anyone else's play, so leading it is the only way to get rid of it.`
+      + (back ? ` If anyone beats it, your ${E.describe(back)} can take the lead back.` : '');
+  }
+
   function leadReason(c, minOpp, topN = 99) {
     if (minOpp > 2 && topN >= 5 && topN <= 8 && c.n !== topN) return `An opponent on ${topN} cards could finish on one ${topN}-card play, so lead a different size.`;
     if (minOpp <= 2) return 'An opponent is nearly out, so lead something they can\'t easily follow.';
     if (['straight', 'pairrun', 'airplanepairs', 'fullhouse'].includes(c.type)) return 'Lead a long combo to shed many cards at once.';
+    if (c.n <= 2 && c.key[0] <= 8) return onlyLeadWhy(c);
     return 'Lead your weakest set to get rid of it early.';
   }
 
