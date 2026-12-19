@@ -217,6 +217,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v2.16 (Vincent): after 🎮 Play this deal, every new game (home → Random bots) redealt that deal. play.js `start`: the
   `deal = null;` reset had been swallowed into the end of a `//` comment on the newSeating line, so it never ran. Moved to its own
   line; `startSession` also clears `deal`. Tested (Playwright /tmp/dealtest.py): old code repeats the deal in 2 new games, new code deals fresh.
+- v2.17 (Vincent): Chrome's Touch to Search bar popped up mid-game (tapping text in a Chrome tab). styles.css: #play/#replay
+  user-select:none + -webkit-touch-callout:none (inputs/textareas inside still select). The installed PWA never shows it.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)

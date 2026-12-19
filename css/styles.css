@@ -413,3 +413,6 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 @media (max-width:420px){#play .topbar{gap:5px;padding-left:6px;padding-right:6px}#play .topbar .icon-btn{width:34px;height:34px;font-size:16px}#play .topbar .btn.rp-mode{padding-left:8px;padding-right:8px}}
 /* pull-to-refresh only on the home screen (v2.15); games and replays keep overscroll off */
 html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden) body{overscroll-behavior:auto}
+/* v2.17: no text selection on the table/replay (stops Chrome's Touch to Search bar popping up); fields still type/select */
+#play, #replay { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#play input, #play textarea, #replay input, #replay textarea { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
