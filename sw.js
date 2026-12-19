@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(CACHE);
     try {
       const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
-      const res = await fetch(req, { signal: ctl.signal, cache: 'no-cache' }); clearTimeout(t);
+      const res = await fetch(req, { signal: ctl.signal, cache: 'reload' }); // reload: skip the browser's HTTP cache and make the CDN check too (no-cache could still get a stale copy) clearTimeout(t);
       if (res.ok) cache.put(req, res.clone());
       return res;
     } catch (err) {
