@@ -273,6 +273,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (only aggr > 0; cautious bots never bet, they defend) needs coverChance >= 0.55 - 0.3*aggr (Maniac 25%, Maz 43%); the part 29
   "leave it to a teammate later" needs >= 0.6 - 0.15*aggr (Rock 75%, Maniac 45%; was followChance >= 0.6). His game: Chucky's
   cover 2% (7% without the pass read), Maz takes it 12/12 with freeBeat forced off. Sims 300 seeds 7/11: 0 illegal/errors, bombs not out 1/5.
+- v3.05 (Vincent, after his first 2-phone game was started on 3.02): online.js `endGame(ask)`: ⏹ End this game in the lobby
+  (host, or anyone once the host has gone; confirm) sets meta {phase 'over', ended: gameNo}; phones at that table go back to the
+  lobby (`ended()`). `watch()` ends the game by itself when no player is active for GRACE (active = human seat, no sub, present,
+  presence ver = table version, and not my own phone sitting in the lobby). A game from another version can't be rejoined: the
+  lobby says so instead of a dead "↩ Back to the game"; the host leaving the table pauses the game (message says so). Version
+  text at the bottom of the lobby. Tests: /tmp/t/end.js (auto end 3.6 s, End button sends Ben to the lobby, Back works,
+  old-version game shows End only) + mp.js full run, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
