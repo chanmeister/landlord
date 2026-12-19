@@ -36,7 +36,7 @@ const Online = (() => {
     if (!opened) {
       try { uid = await Net.init(); } catch (e) { scr.innerHTML = ''; scr.append(h('div', { class: 'ol-wait' }, 'Couldn\'t reach the online table. Check your connection.'), h('button', { class: 'btn', onclick: close }, 'Back')); return; }
       opened = true;
-      offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); maybeJoin().catch(e => console.error('join', e)); }));
+      offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); maybeJoin().catch(e => console.error('join', e)); }));
       offs.push(Net.on(T + '/seats', x => { seats = toObj(x); render(); poke(); }));
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; render(); }));
       offs.push(Net.on(T + '/game', x => { gameInfo = x; render(); maybeJoin().catch(e => console.error('join', e)); }));
@@ -56,6 +56,8 @@ const Online = (() => {
     }).catch(e => toast('Couldn\'t take over as host'));
   }
 
+  // The table's version is the host's: a host on a newer app restamps it between games (a table opened on an older app kept its old number).
+  function stampVersion() { if (amHost() && meta.phase !== 'play' && meta.appVersion !== APP_VERSION) Net.update(T + '/meta', { appVersion: APP_VERSION }).catch(() => {}); }
   async function setName(nm) {
     nm = nm.trim().slice(0, 14);
     Store.set('myName', nm);
@@ -89,13 +91,13 @@ const Online = (() => {
         !busy && me ? h('button', { class: 'btn sm ghost', onclick: stand }, 'Stand up') : null);
     };
     const watching = Object.entries(presence).filter(([u]) => seatOf(u) < 0).map(([u, p]) => (p && p.name) || 'Guest');
-    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION;
+    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost();
     const inGame = busy && gameInfo && gameInfo.uids && gameInfo.uids.includes(uid);
     scr.innerHTML = '';
     scr.append(...[
       h('div', { class: 'ol-top' }, h('button', { class: 'btn sm ghost', onclick: close }, '‹ Home'), h('b', {}, '🌐 Online table')),
       h('div', { class: 'ol-status' }, status),
-      verBad ? h('div', { class: 'ol-warn' }, `This table runs version ${meta.appVersion}; you have ${APP_VERSION}. Close and reopen the app to update before playing.`) : null,
+      verBad ? h('div', { class: 'ol-warn' }, `The host's app is version ${meta.appVersion}; you have ${APP_VERSION}. Everyone needs the same version: whoever has the older one, close and reopen the app.`) : null,
       h('label', { class: 'ol-name' }, 'Your name ', h('input', { id: 'olName', maxlength: 14, value: myName(), placeholder: 'Name', onchange: e => setName(e.target.value) })),
       h('div', { class: 'ol-seats' }, [0, 1, 2, 3, 4, 5].map(seatEl)),
       h('div', { class: 'ol-watch' }, watching.length ? '👀 Watching: ' + watching.join(', ') : ''),

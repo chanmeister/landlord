@@ -235,6 +235,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Tests: Firebase emulators (firebase-tools@14 works with Java 21; `cd tools/firebase && firebase emulators:start --only database,auth
   --project demo-landlord`), Playwright /tmp/t/mp.mjs (3 contexts, routes gstatic to node_modules/firebase, DELETEs /table first,
   NO_PROXY='*'): 2 full games incl. a human bid 7 + kitty pick + plays; all phones show the same results; 0 errors. Solo game still fine.
+- online.js fix after v3.0 (Vincent, no version bump: another thread already holds 3.01 in the artifact): lobby said "This table runs version 2.19" after the 3.0 renumber: meta.appVersion was only written when the table
+  was opened / a game started. online.js `stampVersion()`: the host restamps it between games; the host never sees the warning; text no longer assumes you're the old one.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
