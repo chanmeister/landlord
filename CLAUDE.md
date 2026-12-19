@@ -190,9 +190,18 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   note shows (toggleWhy relies on it); `lastWhy` resets when a table is built, so a new game/replay doesn't show an old note.
   Tested (Playwright /tmp/brain.py): dev off/on, Options off/on, 🧠 off/on all bring it back; new game shows none; 0 errors.
   Summary replay 🎮 (history.js `open`, built once): NOT a bug. The summary view has no ⚙, and 🎬 Full / back rebuild it via `open`.
+- v2.09 (part 34, to-do item 9): bug-report relay. `tools/relay/worker.js` = Cloudflare Worker (not in the app): CORS only
+  chanmeister.github.io / (www.)sydneylandlords.com, code must match ^LL3-[A-Za-z0-9-.]{20,3000}$, note <= 1000, daily cap 20
+  (counted from today's names in bug-reports/, no KV), PUT contents API -> `bug-reports/YYYY-MM-DD-gN-pK-<rand>.txt` (same text
+  as 💾 Save). Secret `GITHUB_TOKEN` (Vincent's fine-grained token). play.js: `RELAY_URL` const (EMPTY until Vincent gives the
+  Worker URL), `relayOk` (URL set + https), `sendBug` -> sent / queued (network fail, 5xx, 429 -> Store `bugQueue`, max 20) /
+  failed (4xx), `flushBugs` on load (+3 s) and 'online'. 🐙 Send to Vincent (gold) only shows when relayOk. Tests: /tmp/t/wtest.mjs
+  (Worker vs fake GitHub: save, 403 origin, 400 code/note, 204 preflight, 429 after 20, 502), /tmp/t/app.py (Playwright, play.js
+  routed with a test URL: offline -> queued, 'online' -> sent + queue empty, online send closes the dialog; unset -> no button).
+  NOTE: the Worker commits to main, so fetch/rebase before pushing. Reports in the repo are public (public repo).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 34 next: item 9 bug-report relay; then Vincent's games / part 20b findings 2-4)
+## To-do (from 17 Dec; next: set RELAY_URL once Vincent has the Worker; then read bug-reports/ / Vincent's games / part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -206,7 +215,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
 7. Replay bug: fixed in v1.98 (see Log).
 8. DONE in v2.07 (see Log): 🐞 Bug Report button (save / copy / share), replacing the in-game ? button.
-9. NEXT (part 34, Vincent chose 19 Dec): bug reports saved as files in the repo via a relay. The app can't hold a GitHub key
+9. BUILT in v2.09 (see Log); waiting for Vincent's Worker URL -> set `RELAY_URL` in play.js, bump, release. Was: bug reports saved as files in the repo via a relay. The app can't hold a GitHub key
    (public repo: readable by anyone, GitHub secret scanning revokes it). Plan: a free Cloudflare Worker (source in
    `tools/relay/worker.js`, not part of the app) holds a fine-grained GitHub token (Contents read/write on chanmeister/landlord only,
    stored as a Worker secret that Vincent pastes himself; Claude never handles the token). POST {code, note, ver, game, play} ->

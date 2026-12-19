@@ -26,6 +26,38 @@ const PlayMode = (() => {
   const rw = ms => wait(rp ? ms / rp.speed : ms); // replay waits (speed is always 1)
   const alive = ep => ep === epoch;
 
+  /* ---------- Bug reports to GitHub (relay: tools/relay/worker.js, a Cloudflare Worker that holds the GitHub key) ---------- */
+  const RELAY_URL = ''; // the Worker's URL; the 🐙 Send button only shows once this is set
+  const relayOk = () => !!RELAY_URL && location.protocol === 'https:';
+  // Returns 'sent', 'queued' (offline / relay down: kept in Store.bugQueue and sent later) or 'failed' (rejected).
+  async function sendBug(r) {
+    let res;
+    try {
+      res = await fetch(RELAY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
+    } catch (e) { res = null; }
+    if (res && res.ok) return 'sent';
+    if (!res || res.status >= 500 || res.status === 429) {
+      const q = Store.get('bugQueue', []);
+      if (!q.some(x => x.code === r.code && x.note === r.note)) { q.push(r); Store.set('bugQueue', q.slice(-20)); }
+      return 'queued';
+    }
+    return 'failed';
+  }
+  let flushing = false;
+  async function flushBugs() {
+    if (!relayOk() || flushing || !navigator.onLine) return;
+    const q = Store.get('bugQueue', []);
+    if (!q.length) return;
+    flushing = true;
+    Store.set('bugQueue', []);
+    let sent = 0;
+    for (const r of q) if (await sendBug(r) === 'sent') sent++;
+    flushing = false;
+    if (sent) toast(sent === 1 ? 'Saved bug report sent to Vincent' : `${sent} saved bug reports sent to Vincent`);
+  }
+  window.addEventListener('load', () => setTimeout(flushBugs, 3000));
+  window.addEventListener('online', flushBugs);
+
   /* ---------- Layout ---------- */
   // 🐞 Bug report: the game so far as a code (History.toCode works on an unfinished game), plus a note.
   function bugModal() {
@@ -57,13 +89,24 @@ const PlayMode = (() => {
       if (!navigator.share) return copy();
       try { await navigator.share({ title: 'Landlord bug report', text: text() }); } catch (e) { if (e && e.name !== 'AbortError') copy(); }
     };
+    const send = async ev => {
+      const b = ev.currentTarget; if (b.disabled) return;
+      b.disabled = true;
+      const nt = note.value.trim();
+      if (nt.length > 1000) { toast('Note too long: 1000 characters max'); b.disabled = false; return; }
+      const res = await sendBug({ code, note: nt, ver: APP_VERSION, game: gameNo, play: rec.plays.length });
+      if (res === 'failed') { toast('Could not send: use Save or Share'); b.disabled = false; return; }
+      toast(res === 'sent' ? 'Bug report sent to Vincent' : 'No connection: it will send next time you\'re online', 2600);
+      m.close();
+    };
     let m;
     m = UI.modal([h('h2', {}, '🐞 Report a bug'),
       h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'This sends the game so far as a code, so the bots\' choices can be replayed. Add a note about what looked wrong.'),
       note,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
         h('button', { class: 'btn', onclick: save }, '💾 Save'), h('button', { class: 'btn', onclick: copy }, '📋 Copy'),
-        h('button', { class: 'btn gold', onclick: share }, '📤 Share'))]);
+        h('button', { class: 'btn' + (relayOk() ? '' : ' gold'), onclick: share }, '📤 Share'),
+        relayOk() ? h('button', { class: 'btn gold', onclick: send }, '🐙 Send to Vincent') : null)]);
   }
 
   function build() {
