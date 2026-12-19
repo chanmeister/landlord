@@ -25,7 +25,7 @@ const PlayMode = (() => {
   // Developer options: shown = whose cards are in the hand area (you, or a bot you're playing for);
   // ctl = bot seats you've taken over; undoStack = the game at the start of each trick; devLog = bots' reasons.
   let shown = 0, ctl = new Set(), undoStack = [], devLog = [], liveDealt = false, deal = null, lastScore = null;
-  const names = () => nameOverride || [Store.get('myName', 'You') || 'You', ...(table || Bots.list()).map(b => b.name)];
+  const names = () => nameOverride || [Store.get('myName', 'You') || 'You', ...(table || Bots.list()).map(b => b ? b.name : '')];
   // The bot in seat s. In a replay, the current bot with that seat's name (its settings may have changed since).
   const botOf = s => { if (s <= 0) return null; const all = Bots.list(); return rp ? all.find(b => b.name === names()[s]) || null : (table || all)[s - 1]; };
   const profileOf = s => { const b = botOf(s); return b ? Bots.profile(b) : null; };

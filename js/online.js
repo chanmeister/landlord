@@ -39,6 +39,8 @@ const Online = (() => {
     $('#home').classList.add('hidden'); $('#play').classList.add('hidden');
     scr = $('#online'); scr.classList.remove('hidden');
     scr.innerHTML = ''; scr.append(h('div', { class: 'ol-wait' }, 'Connecting…'));
+    here = true;
+    if (opened) hello();
     if (!opened) {
       try { uid = await Net.init(); } catch (e) { scr.innerHTML = ''; scr.append(h('div', { class: 'ol-wait' }, 'Couldn\'t reach the online table. Check your connection.'), h('button', { class: 'btn', onclick: close }, 'Back')); return; }
       opened = true;
@@ -47,13 +49,23 @@ const Online = (() => {
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; render(); }));
       offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); }));
       offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); maybeJoin().catch(e => console.error('join', e)); }));
-      offs.push(Net.onConnected(c => { if (c) Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION }); }));
+      offs.push(Net.onConnected(c => { if (c && here) hello(); }));
       tick = setInterval(watch, 1000);
     }
     render();
   }
   const toObj = x => { const o = {}; if (Array.isArray(x)) x.forEach((s, i) => { if (s) o[i] = s; }); else if (x) Object.assign(o, x); return o; };
-  function close() { $('#online').classList.add('hidden'); App.home(); }
+  // presence = "at the online table" (lobby or playing). Going back to the home screen leaves the table:
+  // between games I stand up (a bot gets my seat); during a game a bot plays for me after GRACE, and I'm not seated next game.
+  let here = false;
+  const hello = () => Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION }).catch(() => {});
+  function close() {
+    here = false;
+    if (meta && meta.phase !== 'play') stand();
+    else if (meta && gameInfo && gameInfo.no === meta.gameNo) { const s = gameInfo.uids.indexOf(uid); if (s >= 0 && !subs[s]) Net.set(T + '/subs/' + s, 'left').catch(() => {}); }
+    Net.remove(T + '/presence/' + uid).catch(() => {});
+    $('#online').classList.add('hidden'); App.home();
+  }
 
   // The first person at an empty table opens it and becomes the host; a host who has gone (no presence) between games can be replaced.
   async function claimHost(force) {
@@ -135,6 +147,9 @@ const Online = (() => {
   // the other players take over as host if the host has been gone for GRACE.
   function watch() {
     if (!uid || !meta) return;
+    // Safety net: I'm in the running game but not at its table (a missed update): join it.
+    const gs = gameInfo && gameInfo.uids && gameInfo.no === meta.gameNo ? gameInfo.uids.indexOf(uid) : -1;
+    if (here && gs >= 0 && subs[gs] !== 'left' && meta.appVersion === APP_VERSION && running !== meta.gameNo && !joining && meta.phase === 'play' && $('#play').classList.contains('hidden')) maybeJoin().catch(e => console.error('join', e));
     const t = Date.now(), phase = meta.phase, gi = gameInfo, playing = phase === 'play' && gi && gi.no === meta.gameNo;
     if (amHost() && playing) {
       for (let a = 0; a < 6; a++) {
@@ -229,7 +244,7 @@ const Online = (() => {
         !amHost() && !busy && meta && !hostHere ? h('button', { class: 'btn', onclick: () => claimHost(true) }, 'Host has left: take over as host') : null,
         !amHost() && !busy && hostHere ? h('div', { class: 'ol-sub' }, `${(presence[meta.hostUid] || {}).name || 'The host'} starts the game. Empty seats get bots.`) : null),
       h('div', { class: 'ol-note' }, 'The host\'s phone deals and runs the bots, so it can see every hand. Play with friends.'),
-      h('div', { class: 'ol-note' }, `Version ${APP_VERSION}` + (meta && meta.appVersion && meta.appVersion !== APP_VERSION ? ` · table: ${meta.appVersion}` : ''))].filter(Boolean));
+      h('div', { class: 'version' }, 'Version ' + APP_VERSION)].filter(Boolean)); // same spot as on the home screen
   }
 
   /* ---------- Host: deal a game ---------- */
@@ -244,7 +259,9 @@ const Online = (() => {
     const pool = all.map((b, i) => i).filter(i => !taken.has(all[i].name));
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const st = {};
-    for (let i = 0; i < 6; i++) st[i] = seats[i] || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
+    // A player who has gone (closed the app, or went back to the home screen) loses their seat: a bot gets it.
+    const gone = i => seats[i] && seats[i].kind === 'human' && seats[i].uid !== uid && !presence[seats[i].uid];
+    for (let i = 0; i < 6; i++) st[i] = (!gone(i) && seats[i]) || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
     const no = (meta.gameNo || 0) + 1, dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
     my = mine;
     hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;

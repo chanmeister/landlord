@@ -291,6 +291,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   /tmp/t/h.js + h2.js (20b position: sheds the 10 with Mandy/Jono between; passes with no one between; Jono on 2-4 cards and
   a Rock passes, others shed). Sims 300 games look-ahead off old/new: 0 illegal/errors, teammate bombs not out 1/5 -> 3/4,
   landlords at 3 48.1 -> 50.9% / 43.2 -> 42.0% (seeds 7/11); the branch fires ~21 and 13 times per 300 games.
+- v3.07 (Vincent: 2nd phone stayed in the lobby after a new game started; Home should stand you up): online.js presence now
+  means "at the online table": ‹ Home from the lobby (`close`) removes presence (`here` flag; `hello()` re-adds on open/reconnect),
+  stands up between games, or sets 'left' mid-game (bot plays). The host's `startGame` gives seats of humans with no presence to
+  bots. `watch()` safety net: in the running game, not 'left', same version, table not showing -> maybeJoin every second.
+  Lobby version uses the home `.version` class (same spot when the home screen fits; #online bottom padding 24px).
+  play.js `names()` tolerates null bots (online human seats) for a stopped game's loop. Tests: /tmp/t/end3.js, mp.js, 0 errors.
+  Not reproduced: his stuck 2nd phone (emulator: it joins); the every-second join check covers a missed update.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

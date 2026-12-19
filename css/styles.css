@@ -417,7 +417,7 @@ html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#hom
 #play, #replay { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 #play input, #play textarea, #replay input, #replay textarea { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
 /* Online table lobby (online.js) */
-#online{align-items:center;gap:10px;padding:14px 16px;overflow-y:auto;text-align:center}
+#online{align-items:center;gap:10px;padding:14px 16px 24px;overflow-y:auto;text-align:center}
 .ol-top{display:flex;align-items:center;gap:10px;width:100%;max-width:520px}
 .ol-top b{font-size:18px}
 .ol-status{font-weight:650;color:var(--gold)}
