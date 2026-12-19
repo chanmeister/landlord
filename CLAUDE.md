@@ -35,8 +35,8 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | history.js | Saved games, game codes (`LL2-…`, old `LL1-…` still load), summary replay viewer. |
 | helper.js | Live game helper for real games (enter your hand, track cards, advice). |
 | app.js | Home screen, ⚙ Options, Bots menu. |
-| net.js | Firebase only (v2.19): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
-| online.js | Online table (v2.19): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). |
+| net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
+| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
 | backup.js | Export/Import of all saved data. |
 
@@ -225,7 +225,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v2.18 (Vincent): middle cards. play.js `randPick(k)` = k random spots of 6: your Quick 1-5 buttons select random cards (new
   spots each tap) and bots take random spots; the taken cards are then moved first in g.kitty (as the tap-pick path already did),
   so take = first k for applyKitty, codes and replays. Tested (Playwright /tmp/kit.py): bots pick e.g. [0,1,2,4,5], hand continues, 0 errors.
-- v2.19 (part 38, multiplayer A): 🌐 Online table on home (only on the real site). Firebase project `sydneylandlords-3bd6e`
+- v3.0 (part 38, multiplayer A; Vincent made it a major version, was going to be v2.19): 🌐 Online table on home (only on the real site). Firebase project `sydneylandlords-3bd6e`
   (RTDB asia-southeast1, anonymous auth). Rules: `tools/firebase/database.rules.json` (Vincent pastes them in the console Rules tab).
   Data as in the plan below, simplified: no spectators node (watchers = presence not seated), game {no, dir, fb, names, kinds, uids, bots}
   (game no n: dir = n odd ? 1 : -1, first bidder abs (n-1)%6), log/{n} {t, s abs, g no, v} (bid amount / kitty idx / play card ids / end
