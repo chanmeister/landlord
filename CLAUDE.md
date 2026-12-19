@@ -7,6 +7,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 - Don't search past chats or read old handoff docs. Everything needed is here or in the code.
 - Grep for what you need and cap output (`| cut -c1-200 | head`). `play.js` ~62 KB and `ai.js` ~49 KB: never read whole.
 - Screenshots only when layout matters, cropped to the element. Test with Playwright `evaluate` and printed values first.
+- Offline: sw.js network-first (4 s timeout) then cache; only on https top-level (GitHub Pages), not the claude.ai artifact.
 - Heavy jobs (simulations, sweeps): run in a subagent or in files, and bring back only a summary.
 - Give a token estimate before each task, and flag the chat size as it grows. Offer to update this file at ~80k.
 
@@ -191,7 +192,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Summary replay 🎮 (history.js `open`, built once): NOT a bug. The summary view has no ⚙, and 🎬 Full / back rebuild it via `open`.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
-## To-do (from 17 Dec; part 34 next: Vincent's games / bug reports against v2.08, or part 20b findings 2-4)
+## To-do (from 17 Dec; part 34 next: item 9 bug-report relay; then Vincent's games / part 20b findings 2-4)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
@@ -205,6 +206,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
    was down to 3 cards and clearly racing. Weigh how likely the landlords after can beat a teammate's play; don't overtake a racing mate.
 7. Replay bug: fixed in v1.98 (see Log).
 8. DONE in v2.07 (see Log): 🐞 Bug Report button (save / copy / share), replacing the in-game ? button.
+9. NEXT (part 34, Vincent chose 19 Dec): bug reports saved as files in the repo via a relay. The app can't hold a GitHub key
+   (public repo: readable by anyone, GitHub secret scanning revokes it). Plan: a free Cloudflare Worker (source in
+   `tools/relay/worker.js`, not part of the app) holds a fine-grained GitHub token (Contents read/write on chanmeister/landlord only,
+   stored as a Worker secret that Vincent pastes himself; Claude never handles the token). POST {code, note, ver, game, play} ->
+   validates (code starts LL3-, length caps, note <= 1000 chars, CORS only from chanmeister.github.io / sydneylandlords.com),
+   rate limit (e.g. 20/day overall), then PUT contents API -> `bug-reports/YYYY-MM-DD-gN-pK-<rand>.txt` (same text as 💾 Save).
+   App: 🐙 Send to Vincent button in play.js `bugModal` beside Save/Copy/Share; relay URL a const in play.js; offline -> keep the
+   report in Store (`bugQueue`) and send on next load when online; toast on success/fail. Later parts read bug-reports/ from the
+   repo instead of pasted codes. Give Vincent click-by-click setup: Cloudflare account, create Worker, paste code, add secret,
+   GitHub fine-grained token steps, then the Worker URL into the app. Estimate ~20-25k tokens.
 
 ## Part 28: nearly-out strategy (agreed with Vincent, 19 Dec; build in part 29)
 Today: fixed cutoffs in ai.js (grep `minOpp <=`, `oppMin <=`, `counts[...] <= 2/3/4`): ~325 weak lead, ~382/455 size avoid,
