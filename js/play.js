@@ -10,7 +10,7 @@ const PlayMode = (() => {
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     seating = all.slice(0, 5);
   }
-  function startSession(opts = {}) { pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
+  function startSession(opts = {}) { deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
@@ -601,7 +601,8 @@ const PlayMode = (() => {
     epoch++;
     const ep = epoch;
     const dl = deal;
-    if (!seating || !dl) newSeating(); // a fresh draw of bots every game (a saved deal reseats its own bots below) deal = null; // a saved deal is played once; Next game deals fresh cards
+    if (!seating || !dl) newSeating(); // a fresh draw of bots every game (a saved deal reseats its own bots below)
+    deal = null; // a saved deal is played once; Next game / a new session deals fresh cards
     { const all = Bots.list(); table = seating.map(i => all[i]); }
     if (dl) { // the bots that played this deal sit where they sat, if they still have those names
       const all = Bots.list(), used = new Set();

@@ -214,6 +214,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v2.14 (Vincent): 💾 Save removed from the bug dialog (no files on players' devices); Copy / Share / 🐙 Send remain.
 - v2.15 (Vincent): 📋 Copy button removed from the bug dialog (copy() stays as Share's fallback); styles.css re-enables
   overscroll (pull-to-refresh) only on home (`html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden)`; #play covers #home without hiding it). Relay confirmed working (reports g4, g17 in bug-reports/).
+- v2.16 (Vincent): after 🎮 Play this deal, every new game (home → Random bots) redealt that deal. play.js `start`: the
+  `deal = null;` reset had been swallowed into the end of a `//` comment on the newSeating line, so it never ran. Moved to its own
+  line; `startSession` also clears `deal`. Tested (Playwright /tmp/dealtest.py): old code repeats the deal in 2 new games, new code deals fresh.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)
