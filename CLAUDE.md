@@ -298,6 +298,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Lobby version uses the home `.version` class (same spot when the home screen fits; #online bottom padding 24px).
   play.js `names()` tolerates null bots (online human seats) for a stopped game's loop. Tests: /tmp/t/end3.js, mp.js, 0 errors.
   Not reproduced: his stuck 2nd phone (emulator: it joins); the every-second join check covers a missed update.
+- v3.08 (Vincent: a 2nd player stuck in the lobby; one of his browsers kept loading 3.04): lobby "⟳ Update now" (when the table's
+  version is newer: unregister the service worker, clear caches, reload); sw.js CACHE landlord-v3 (drops old cached copies).
+  `startGame` failure (the server refused the write; Firebase shows it locally first, so the host's table had started alone):
+  toast with the reason and the host goes back to the lobby. Mixed versions keep a player out of a game by design (v3.03).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

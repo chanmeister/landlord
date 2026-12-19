@@ -110,6 +110,14 @@ const Online = (() => {
     if (meta && meta.appVersion !== APP_VERSION) { toast(`This game was started on version ${meta.appVersion}: end it and start a new one`); return; }
     running = 0; maybeJoin(true).catch(e => console.error('join', e));
   }
+  // Get the newest app: drop the offline copy (service worker cache) and reload from the site.
+  async function updateNow() {
+    try {
+      if (navigator.serviceWorker) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+      if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+    } catch (e) { console.error('updateNow', e); }
+    location.reload();
+  }
   // End the running game (the host's ⏹ button, or nobody is left playing). Phones still at the table go back to the lobby.
   async function endGame(ask) {
     if (!meta || meta.phase !== 'play') return;
@@ -229,7 +237,8 @@ const Online = (() => {
       h('div', { class: 'ol-status' }, status),
       verBad ? h('div', { class: 'ol-warn' }, newer(APP_VERSION, meta.appVersion)
         ? `The host has an older version (${meta.appVersion}; you have ${APP_VERSION}). They need to close and reopen the app to update before you can play.`
-        : `This table runs version ${meta.appVersion}; you have ${APP_VERSION}. Close and reopen the app to update before playing.`) : null,
+        : `This table runs version ${meta.appVersion}; you have ${APP_VERSION}. Update before playing.`) : null,
+      verBad && newer(meta.appVersion, APP_VERSION) ? h('button', { class: 'btn gold', onclick: updateNow }, '⟳ Update now') : null,
       h('label', { class: 'ol-name' }, 'Your name ', h('input', { id: 'olName', maxlength: 14, value: myName(), placeholder: 'Name', onchange: e => setName(e.target.value) })),
       h('div', { class: 'ol-seats' }, [0, 1, 2, 3, 4, 5].map(seatEl)),
       h('div', { class: 'ol-watch' }, watching.length ? '👀 Watching: ' + watching.join(', ') : ''),
@@ -271,7 +280,13 @@ const Online = (() => {
     up.log = null; up.subs = null; up.claims = null;
     up.game = { no, dir, fb, names: [0, 1, 2, 3, 4, 5].map(i => st[i].name), kinds: [0, 1, 2, 3, 4, 5].map(i => st[i].kind), uids: [0, 1, 2, 3, 4, 5].map(i => st[i].uid || ''), bots: [0, 1, 2, 3, 4, 5].map(i => st[i].kind === 'bot' ? st[i].bot : -1) };
     up.meta = { ...meta, phase: 'play', gameNo: no, appVersion: APP_VERSION, hostUid: uid, ended: null };
-    await Net.update(T, up).catch(e => { console.error('startGame', e); toast('Couldn\'t start the game'); });
+    await Net.update(T, up).catch(e => {
+      // The server refused it (Firebase showed it here first, so this phone may already be at the table): back to the lobby.
+      console.error('startGame', e);
+      const denied = /permission/i.test(String(e && (e.code || e.message)));
+      toast(denied ? 'The server refused to start the game (permission denied): check that the latest database rules are published' : 'Couldn\'t start the game: ' + String(e && (e.code || e.message)).slice(0, 80), 8000);
+      if (running === no) { PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; hostG = null; open(); }
+    });
   }
 
   /* ---------- Every seated phone: join the running game ---------- */
