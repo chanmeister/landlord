@@ -306,6 +306,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   with `cache: 'reload'` (it used to fill the new cache from the browser's HTTP cache, i.e. stale copies), the v3.08 edit had commented
   out `clearTimeout(t)` (restored); app.js registers with `updateViaCache: 'none'` and calls `reg.update()` on every load.
   Tested (Playwright, SW on localhost): change app.js on the server, plain reload shows the new version.
+- v3.10 (Vincent: going Home should leave the table; his name stayed in a seat): online.js host `watch()` removes, between games,
+  the seat of a human whose presence has been gone GRACE (closed the app / ‹ Home without the stand-up landing), and api.end (host)
+  frees the seats of players who left mid-game (subs 'left'). Mid-game the seat stays "🤖 for <name>" until the game ends.
+  Tests: /tmp/t/leave.js (close the page between games -> seat freed after grace), end3.js. 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -19,7 +19,7 @@ const Online = (() => {
   // the running game
   let gm = null, my = -1, isHost = false, n = 0, log = [], actions = {}, priv = null, waiters = [], gameOffs = [], running = 0, phId = 1000;
   // part B: who is away (subs), seat requests (claims, host only), moves I sent (to spot a bot move logged in my place)
-  let emptySince = 0, subs = {}, claims = {}, kitSent = {}, logLoaded = false, sent = {}, gmNames = null, away = {}, hostAway = 0, tick = null, joining = false;
+  let emptySince = 0, seatAway = {}, subs = {}, claims = {}, kitSent = {}, logLoaded = false, sent = {}, gmNames = null, away = {}, hostAway = 0, tick = null, joining = false;
   const GRACE = (+new URLSearchParams(location.search).get('grace') || 20) * 1000; // ?grace=3 in tests
 
   const v = a => (a - my + 6) % 6; // absolute seat → my view (me = 0)
@@ -171,6 +171,15 @@ const Online = (() => {
       if (g && g.kittyKeep && g.no === gi.no) for (const [s, ks] of [[g.bidder, g.kittyKeep.bidder], [g.partner, g.kittyKeep.partner]]) {
         const a = ab(s);
         if (a !== my && gi.kinds[a] === 'human' && kitSent[a] !== gi.uids[a]) { kitSent[a] = gi.uids[a]; Net.set(T + '/priv/' + a + '/kitty', { no: gi.no, ids: ids(ks) }).catch(() => { kitSent[a] = null; }); }
+      }
+    }
+    // Between games: a player who has gone (closed the app, or ‹ Home) for GRACE leaves the table, so their seat is free.
+    if (amHost() && phase !== 'play') {
+      for (let a = 0; a < 6; a++) {
+        const st = seats[a];
+        if (!st || st.kind !== 'human' || st.uid === uid || presence[st.uid]) { delete seatAway[a]; continue; }
+        seatAway[a] = seatAway[a] || t;
+        if (t - seatAway[a] >= GRACE) { delete seatAway[a]; Net.remove(T + '/seats/' + a).catch(() => {}); }
       }
     }
     if (meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
@@ -395,6 +404,8 @@ const Online = (() => {
       if (isHost) {
         pushLog('end', 0, { hands: [0, 1, 2, 3, 4, 5].map(a => ids(g.initialHands[v(a)])), kitty: ids(g.kitty) });
         Net.update(T + '/meta', { phase: 'over' });
+        // Players who left the game (‹ Home) leave the table too: their seats are free again.
+        for (let a = 0; a < 6; a++) if (subs[a] === 'left' && seats[a] && seats[a].uid === gm.uids[a]) Net.remove(T + '/seats/' + a).catch(() => {});
         return;
       }
       const e = await nextLog();
