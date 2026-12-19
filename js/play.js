@@ -88,12 +88,7 @@ const PlayMode = (() => {
     const copy = async () => {
       let ok = false;
       try { await navigator.clipboard.writeText(text()); ok = true; } catch (e) {}
-      UI.toast(ok ? 'Bug report copied' : 'Could not copy: use Save');
-    };
-    const save = () => {
-      const a = h('a', { href: URL.createObjectURL(new Blob([text()], { type: 'text/plain' })), download: `landlord-bug-game${gameNo}.txt` });
-      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      UI.toast('Bug report saved');
+      UI.toast(ok ? 'Bug report copied' : 'Could not copy: use Share');
     };
     const share = async () => {
       if (!navigator.share) return copy();
@@ -105,7 +100,7 @@ const PlayMode = (() => {
       const nt = noteText();
       if (nt.length > 1000) { toast('Note too long: 1000 characters max'); b.disabled = false; return; }
       const res = await sendBug({ code, note: nt, ver: APP_VERSION, game: gameNo, play: playNo });
-      if (res === 'failed') { toast('Could not send: use Save or Share'); b.disabled = false; return; }
+      if (res === 'failed') { toast('Could not send: use Copy or Share'); b.disabled = false; return; }
       toast(res === 'sent' ? 'Bug report sent to Vincent' : 'No connection: it will send next time you\'re online', 2600);
       m.close();
     };
@@ -115,7 +110,7 @@ const PlayMode = (() => {
       h('p', { class: 'sub', style: 'margin:0 0 8px;color:#e8b04a' }, '⚠ Reports and notes are public. Don\'t include any private information.'),
       note,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
-        h('button', { class: 'btn', onclick: save }, '💾 Save'), h('button', { class: 'btn', onclick: copy }, '📋 Copy'),
+        h('button', { class: 'btn', onclick: copy }, '📋 Copy'),
         h('button', { class: 'btn' + (relayOk() ? '' : ' gold'), onclick: share }, '📤 Share'),
         relayOk() ? h('button', { class: 'btn gold', onclick: send }, '🐙 Send to Vincent') : null)]);
   }
