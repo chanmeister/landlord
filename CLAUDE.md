@@ -199,6 +199,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (Worker vs fake GitHub: save, 403 origin, 400 code/note, 204 preflight, 429 after 20, 502), /tmp/t/app.py (Playwright, play.js
   routed with a test URL: offline -> queued, 'online' -> sent + queue empty, online send closes the dialog; unset -> no button).
   NOTE: the Worker commits to main, so fetch/rebase before pushing. Reports in the repo are public (public repo).
+- v2.10 (part 34a, Vincent's LL3 game: Chucky led a gambled 2 with one BJ unseen, kept an 8-straight he could never play):
+  ai.js `isWinner(c, noBet)`; the "sure winners first" lead leads real sure winners first, and when only bet winners (gamble on
+  1 higher card out) + one bigger loser remain, leads the loser (a long hand only goes as a lead; a single/pair can still go out
+  on someone else's lead). Why "Lead your Straight (8) while you hold the lead…". Sim 300 seed 7 old/new: 0 illegal/errors, no change.
+  Replay script: /tmp/t/rp.js <codefile> all [showHand] (prints actual play vs bot pick + why, look-ahead off).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: set RELAY_URL once Vincent has the Worker; then read bug-reports/ / Vincent's games / part 20b findings 2-4)

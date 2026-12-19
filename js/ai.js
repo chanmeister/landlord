@@ -54,11 +54,11 @@ const AI = (() => {
   }
   // A sure winner (ignoring bombs): no unseen cards beat it, or every opponent still in can't follow it
   // (too few cards, or they already passed on the same shape at the same rank or higher).
-  function isWinner(c) {
+  function isWinner(c, noBet) {
     if (!view || E.isBomb(c)) return false;
     if (!unseenCanBeat(c)) return true;
     // An aggressive player bets that a single high card (or pair) still out isn't in an opponent's hand.
-    if (view.gamble && (c.type === 'single' || c.type === 'pair')) {
+    if (!noBet && view.gamble && (c.type === 'single' || c.type === 'pair')) {
       let n = 0; for (let p = c.key[0] + 1; p <= 17; p++) n += c.type === 'single' ? view.u[p] : (view.u[p] >= 2 && p < 16 ? 1 : 0);
       if (n <= 1) return true;
     }
@@ -871,7 +871,15 @@ const AI = (() => {
           if (back) return { play: lo, why: `Lead your weaker ${E.describe(lo)} first: if anyone beats it, your ${E.describe(back)} takes the lead back.` };
         }
         if (pl.length > 1 && wins.length && losers.length <= 1) {
-          const w = wins.sort((a, b) => b.n - a.n)[0];
+          // Part 34 (Vincent): a bet winner (a 2 with one joker still out) isn't sure. Lead the real sure winners first;
+          // once only bets and one loser are left, lead the loser if it's the bigger shape (e.g. a long straight): it can
+          // only ever go as a lead, while a single or pair can still go out later on someone else's lead.
+          const sure = wins.filter(c => isWinner(c, true));
+          if (losers.length === 1 && !sure.length && losers[0].n > Math.max(...wins.map(c => c.n))) {
+            const lo = losers[0], bet = wins.sort((a, b) => b.n - a.n)[0];
+            return { play: lo, why: `Lead your ${E.describe(lo)} while you hold the lead: a hand that big can only go as a lead. Your ${E.describe(bet)} isn't sure (a higher card is still out), but it can still go out on someone else's play.` };
+          }
+          const w = (sure.length ? sure : wins).sort((a, b) => b.n - a.n)[0];
           return { play: w, why: losers.length ? `Nobody can beat your ${E.describe(w)}: lead your sure winners, then finish with your last play.` : `Nobody can beat your ${E.describe(w)}: lead your sure winners to go out.` };
         }
       }
