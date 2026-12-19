@@ -237,6 +237,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   NO_PROXY='*'): 2 full games incl. a human bid 7 + kitty pick + plays; all phones show the same results; 0 errors. Solo game still fine.
 - online.js fix after v3.0 (Vincent, no version bump: another thread already holds 3.01 in the artifact): lobby said "This table runs version 2.19" after the 3.0 renumber: meta.appVersion was only written when the table
   was opened / a game started. online.js `stampVersion()`: the host restamps it between games; the host never sees the warning; text no longer assumes you're the old one.
+- v3.01 (part 39, Vincent's LL3 game: Maz, tenant, held 555 66 QQ AAA and passed his full houses 33999 and QQQ66 twice; he went out):
+  (a) choosePlay candidates only had the lowest kicker (AAA55, which breaks 555 66, so "would break up your hand"). `choosePlayInner`
+  now asks allPlays for every kicker when following a 5-card hand and adds the plan's own combos that beat the target (AAAQQ/AAA66).
+  (b) The "Aggressive gamble" pass (bet a teammate covers) is skipped when a non-breaking play beats it (`freeBeat`); block why
+  drops "even if it breaks up your hand" when it doesn't. (c) Shape memory: a landlord's pass on a trick is graded by how low it was
+  (`low` = (14-top)/5: 9 or lower -0.7, 10 -0.59, K -0.26, A -0.15; was -0.6 at <= 10 else -0.2) and `waitPrior(m)` (MAIN_SIZES 1,2,3,5)
+  adds +0.15 to a size they've never shown per other main size they've clearly passed on ("waiting for 5-card hands"), in both
+  `shapeLike` (tenant leads) and `sizeEv` (x0.4, feeds `outIfLead`). Sims 300 games look-ahead off old/new: 0 illegal/errors,
+  teammate bombs not out 1/4 -> 5/4 (seeds 7/11, normal range), plays/hand 98.5 -> 95.5. Scripts: /tmp/t/load.js + rp.js
+  (<codefile> <name|all> [repo]; DBG=1), /tmp/t/shape.js (hand-built tenant leads with landlord passes).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

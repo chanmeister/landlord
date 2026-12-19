@@ -100,6 +100,17 @@ const AI = (() => {
     const a = view.aggr || 0;
     return bombOutChance() <= 0.12 + 0.12 * a + (losers - ctl >= 3 ? 0.06 : 0);
   }
+  // Shape memory by elimination (part 39). m = {size: evidence} for one player (+ led/followed, - passed).
+  // A main size (1, 2, 3, 5 cards) they haven't shown at all gets +0.15 for each main size they've clearly passed
+  // on (<= -bar): with singles, pairs and triples passed and no 5-card hand seen, that's what they may be waiting for.
+  const MAIN_SIZES = [1, 2, 3, 5];
+  function waitPrior(m, bar = 0.3) {
+    const neg = MAIN_SIZES.filter(k => (m[k] || 0) <= -bar).length, out = {};
+    if (!neg) return out;
+    for (const k of MAIN_SIZES) if (!m[k]) out[k] = 0.15 * neg;
+    return out;
+  }
+
   function planCost(pl) {
     let cost = 0;
     for (const c of pl) {
@@ -531,7 +542,14 @@ const AI = (() => {
 
   function choosePlayInner(ctx) {
     const { hand, target } = ctx;
-    let cands = E.allPlays(hand, target, { allKickers: false });
+    // Lowest kickers only, plus every kicker when following a 5-card hand and the plan's own combos (part 39: Maz
+    // held 555 66 QQ AAA and only saw AAA55 to beat a full house, which "broke her hand", so she passed twice).
+    let cands = E.allPlays(hand, target, { allKickers: !!(target && target.n === 5) });
+    {
+      const key = c => c.cards.map(x => x.id).sort((a, b) => a - b).join(',');
+      const have = new Set(cands.map(key));
+      for (const c of plan(hand)) if (!have.has(key(c)) && (!target || E.beats(c, target))) { cands.push(c); have.add(key(c)); }
+    }
     const myTeam = ctx.teamOf(ctx.me);
     const opponents = Object.keys(ctx.counts).map(Number).filter(s => s !== ctx.me && ctx.teamOf(s) !== myTeam);
     const minOpp = Math.min(...opponents.map(s => ctx.counts[s]));
@@ -699,6 +717,11 @@ const AI = (() => {
           if (++passes >= 5) { n = 0; passes = 0; holder = null; }
         }
       }
+      // Sizes a player hasn't shown while passing on the others are likelier to be what they finish on (scaled to this table).
+      for (const st of Object.keys(sizeEv).map(Number)) {
+        const w = waitPrior(sizeEv[st], 0.1);
+        for (const k of MAIN_SIZES) if (w[k]) sizeEv[st][k] = (sizeEv[st][k] || 0) + w[k] * 0.4;
+      }
     }
     const outIfLead = s => {
       const k = ctx.counts[s];
@@ -805,9 +828,18 @@ const AI = (() => {
           else if (!bomb && e.ps.length === n) add(e.seat, n, n <= 2 && top <= 10 && k >= 13 ? -0.4 : 0.4);
           top = k; holder = e.seat; passes = 0;
         } else {
-          if (n && holder != null) add(e.seat, n, ctx.teamOf(holder) === ctx.teamOf(e.seat) ? -0.1 : top <= 10 ? -0.6 : -0.2);
+          // Part 39 (Vincent): passing on a low single (a 10) says they have no spare singles; the lower the card
+          // they let go, the stronger the read (sliding: 9 or lower -0.7, 10 -0.59, K -0.26, A -0.15). Remembered all hand.
+          const low = Math.max(0, Math.min(1, (14 - top) / 5));
+          if (n && holder != null) add(e.seat, n, ctx.teamOf(holder) === ctx.teamOf(e.seat) ? -0.1 : -(0.15 + 0.55 * low));
           if (++passes >= 5) { n = 0; passes = 0; holder = null; }
         }
+      }
+      // By elimination (Vincent): a landlord who has passed on singles, pairs and triples but never shown a 5-card
+      // hand may be waiting for one. Each other main size they've clearly passed on adds to the sizes they haven't shown.
+      for (const st of Object.keys(shapeLike).map(Number)) {
+        const m = shapeLike[st], w = waitPrior(m);
+        for (const k of MAIN_SIZES) if (w[k]) m[k] = (m[k] || 0) + w[k];
       }
     }
     // Cost adjustment for leading an n-card hand: + if the landlords like that shape, - if they've avoided it.
@@ -970,7 +1002,9 @@ const AI = (() => {
     const oppHolds = !partnerLeads && (ctx.counts[lastSeat] <= 2 || (nearOut(lastSeat) && holdT >= nearThr + 0.1));
     // Aggressive gamble: an opponent holds a low play and is nearly out, but a teammate acts after me before
     // it comes back round. The safe play is to beat it; an aggressive player bets the teammate covers it.
-    if (oppHolds && !finishers.some(s => s !== lastSeat) && gamble && !E.isBomb(target) && (target.key ? target.key[0] : 0) < 13) {
+    // Only a gamble when beating it costs something: a play that doesn't break the hand is just taken (part 39).
+    const freeBeat = scored.some(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.3);
+    if (oppHolds && !freeBeat && !finishers.some(s => s !== lastSeat) && gamble && !E.isBomb(target) && (target.key ? target.key[0] : 0) < 13) {
       // First: can I take control here (with a play they can't beat) and win out myself? That beats any gamble.
       const winOut = scored.filter(x => E.isBomb(x.c) || isWinner(x.c)).map(x => ({ x, after: handCost(removeCards(hand, x.c.cards)) }))
         .filter(o => o.after <= 1.6).sort((p, q) => p.after - q.after || p.x.cost - q.x.cost)[0];
@@ -1003,8 +1037,9 @@ const AI = (() => {
         if (mateLater != null && (race || holdT < 0.6) && followChance(target, [mateLater], 80) >= 0.6) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
       }
       const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
-      const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it, even if it breaks up your hand.`
-        : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it, even if it breaks up your hand.`;
+      const evenIf = !pick.b && pick.cost <= baseCost + 0.3 ? '' : ', even if it breaks up your hand';
+      const whyBlock = oppHolds ? `An opponent has ${n} card${n > 1 ? 's' : ''} left and holds this trick: take it${evenIf}.`
+        : `An opponent with ${n} card${n > 1 ? 's' : ''} left could go out on this: block it${evenIf}.`;
       return { play: pick.c, why: pick.b ? whyBlock.replace(/: .*/, ': bomb to stop them.')
         : pick.r > 0 ? whyBlock.replace(/: .*/, `: block with your ${lc(E.describe(pick.c))}; it very likely holds, so keep your bomb.`) : whyBlock };
     }
