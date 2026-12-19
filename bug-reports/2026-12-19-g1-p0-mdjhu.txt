@@ -1,0 +1,4 @@
+Landlord bug report (v2.19, game 1, play 0)
+Replay step 0 of 97
+Maz passed on my 5-card hand twice even though she had a strong full house
+LL3-ITklqBvgqzjCGwbTPgtWU9sFtQQ6TcRdKRhHSftWP7kSji46WnXdo1zmt5YLtX-oGiKxCEGJbhw.QcuucuuCrADAFATARwBwFf.AZAsE.8Ef.APAFAJAP.wLwLwJBv.wN8FcCw5n.wgsLNBjH.hGYZESv.kARRf.oAC..QASq
