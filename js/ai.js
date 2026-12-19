@@ -70,11 +70,11 @@ const AI = (() => {
   // Split when (a) each joker single is a sure single winner, (b) the hand is short of leads: the bomb plan has fewer
   // controls (winners + bombs) than losers - 1, and (c) a bomb in an opponent's hand looks unlikely (aggressive bots
   // accept more risk). Only while playing (view known); bidding and kitty keep the bomb.
-  function bombOutChance() {
+  function bombOutChance(only) {
     if (!view) return 1;
-    if (view.bombOut != null) return view.bombOut;
+    if (only == null && view.bombOut != null) return view.bombOut;
     const N = Math.max(1, E.ALL_POWERS.reduce((t, p) => t + view.u[p], 0));
-    const ks = view.opps.map(s => view.counts[s]);
+    const ks = only != null ? [only] : view.opps.map(s => view.counts[s]); // only = one k-card hand (part 39)
     // chance one k-card hand holds >= need of the u unseen copies (hypergeometric, u small)
     const ch = (n, r) => { if (r < 0 || r > n) return 0; let v = 1; for (let i = 0; i < r; i++) v = v * (n - i) / (i + 1); return v; };
     const atLeast = (u, need, k) => { let pr = 0; for (let j = need; j <= Math.min(u, k); j++) pr += ch(u, j) * ch(N - u, k - j) / ch(N, k); return pr; };
@@ -85,7 +85,7 @@ const AI = (() => {
     }
     const uj = view.u[E.BJ] + view.u[E.RJ];
     if (uj >= 2) for (const k of ks) none *= 1 - atLeast(uj, 2, k);
-    return (view.bombOut = 1 - none);
+    return only != null ? 1 - none : (view.bombOut = 1 - none);
   }
   function splitJokers(hand) {
     if (!view) return false;
@@ -678,8 +678,9 @@ const AI = (() => {
     // Chance (0-1) that any of `seats` can beat c without a bomb, by dealing the unseen cards at random (part 27).
     // Uses its own seeded generator so it doesn't move the game's random stream.
     // Shape memory (part 39, Vincent): a player who passed on an opponent's play of this size that was no stronger
-    // than c most likely can't beat c now (Chucky passed on 33999, so he can't beat QQQ66 either): their hand only shrank.
-    const cantBeat = (seat, c) => {
+    // than c probably can't beat c now (Chucky passed on 33999, so likely not QQQ66 either): their hand only shrank.
+    // A read, not a fact: they may have held a play or a bomb back.
+    const passedWeaker = (seat, c) => {
       let top = null, holder = null, passes = 0;
       for (const e of ctx.history || []) {
         if (e.ps) { top = E.classify(e.ps.map((p, i) => ({ id: -1 - i, p }))); holder = e.seat; passes = 0; continue; }
@@ -687,6 +688,14 @@ const AI = (() => {
         if (++passes >= 5) { top = null; holder = null; passes = 0; }
       }
       return false;
+    };
+    // Chance a teammate covers c (0-1): a non-bomb play from a random deal (followChance), cut to 15% if they already
+    // passed on a weaker play of this size, plus a hidden bomb they're willing to spend (less likely if they passed then).
+    const coverChance = (seat, c) => {
+      const pw = passedWeaker(seat, c);
+      const fc = followChance(c, [seat], 80) * (pw ? 0.15 : 1);
+      const pb = (E.isBomb(c) ? 0 : bombOutChance(ctx.counts[seat])) * (pw ? 0.6 : 1) * 0.7;
+      return 1 - (1 - fc) * (1 - pb);
     };
     const followChance = (c, seats, N = 120) => {
       const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < unseen(p); i++) pool.push(p);
@@ -1021,8 +1030,9 @@ const AI = (() => {
         .filter(o => o.after <= 1.6).sort((p, q) => p.after - q.after || p.x.cost - q.x.cost)[0];
       if (winOut) return { play: winOut.x.c, why: 'Take control: after this, the rest of your hand can win out.' };
       const mate = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > 0);
-      // Only bet on a teammate who could plausibly cover it: not one who already passed on a hand like this.
-      if (mate != null && !cantBeat(mate, target) && followChance(target, [mate], 80) >= 0.3)
+      // Only bet on a teammate who could plausibly cover it (less so one who already passed on a hand like this).
+      // How likely the teammate covers is a read; how much the bot bets on it is its aggression (Maniac from 25%, level 7 43%).
+      if (mate != null && coverChance(mate, target) >= 0.55 - 0.3 * aggr)
         return { play: null, why: 'Aggressive gamble: an opponent is nearly out, but a teammate plays after you on this trick. Keep your cards and bet they cover it.' };
     }
     if (finishers.length || oppHolds) {
@@ -1047,7 +1057,7 @@ const AI = (() => {
       // spending a bomb or a 2/joker.
       if (!finishers.length && ctx.counts[lastSeat] >= 3 && (pick.b || pick.c.key[0] >= 15)) {
         const mateLater = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] >= target.n);
-        if (mateLater != null && (race || holdT < 0.6) && !cantBeat(mateLater, target) && followChance(target, [mateLater], 80) >= 0.6) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
+        if (mateLater != null && (race || holdT < 0.6) && coverChance(mateLater, target) >= 0.6 - 0.15 * aggr) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
       }
       const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
       const evenIf = !pick.b && pick.cost <= baseCost + 0.3 ? '' : ', even if it breaks up your hand';

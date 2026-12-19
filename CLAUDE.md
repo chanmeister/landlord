@@ -267,6 +267,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   phase), new `subs` and `claims` nodes (Vincent must paste the rules again). Tests: Playwright /tmp/t/mp.js + auto.js (4 contexts,
   auto-player, emulators): drop + sub in ~4 s, rejoin, Dan takes a bot seat, leave/return, host drops -> seat 1 hosts, old host
   returns as a player, a phone offline 8 s with the page open -> sub, back; all phones show the same result; 0 errors.
+- v3.04 (part 39, Vincent: "not black & white"; a pass is a read, not knowledge): v3.02's `cantBeat` -> `passedWeaker(seat, c)` +
+  `coverChance(seat, c)` = 1 - (1 - fc)(1 - pb): fc = followChance(c, [seat], 80) x 0.15 if passedWeaker (may have held back),
+  pb = `bombOutChance(k)` (now takes one hand size) x 0.6 if passedWeaker x 0.7 (willing to spend it). The aggressive gamble
+  (only aggr > 0; cautious bots never bet, they defend) needs coverChance >= 0.55 - 0.3*aggr (Maniac 25%, Maz 43%); the part 29
+  "leave it to a teammate later" needs >= 0.6 - 0.15*aggr (Rock 75%, Maniac 45%; was followChance >= 0.6). His game: Chucky's
+  cover 2% (7% without the pass read), Maz takes it 12/12 with freeBeat forced off. Sims 300 seeds 7/11: 0 illegal/errors, bombs not out 1/5.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
