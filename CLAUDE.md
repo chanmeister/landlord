@@ -219,6 +219,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   line; `startSession` also clears `deal`. Tested (Playwright /tmp/dealtest.py): old code repeats the deal in 2 new games, new code deals fresh.
 - v2.17 (Vincent): Chrome's Touch to Search bar popped up mid-game (tapping text in a Chrome tab). styles.css: #play/#replay
   user-select:none + -webkit-touch-callout:none (inputs/textareas inside still select). The installed PWA never shows it.
+- v2.18 (Vincent): middle cards. play.js `randPick(k)` = k random spots of 6: your Quick 1-5 buttons select random cards (new
+  spots each tap) and bots take random spots; the taken cards are then moved first in g.kitty (as the tap-pick path already did),
+  so take = first k for applyKitty, codes and replays. Tested (Playwright /tmp/kit.py): bots pick e.g. [0,1,2,4,5], hand continues, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)

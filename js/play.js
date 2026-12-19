@@ -758,6 +758,8 @@ const PlayMode = (() => {
     });
   }
 
+  // k random positions out of the 6 middle cards (sorted), so a quick pick isn't always the leftmost cards.
+  const randPick = k => { const a = [0, 1, 2, 3, 4, 5]; for (let i = 5; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, k).sort((x, y) => x - y); };
   async function kittyPhase(ep) {
     const nm = names();
     const row = h('div', { class: 'kittyrow' });
@@ -787,9 +789,13 @@ const PlayMode = (() => {
       await wait(delay() + 300);
       k = AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder));
       devNote(g.bidder, `${AI.kittyWhy(g.hands[g.bidder], profileOf(g.bidder), k)}; ${nm[g.partner]} gets ${6 - k}`, true);
-      els.forEach((e, i) => e.classList.toggle('sel', i < k));
+      const idx = randPick(k); // a bot takes k cards from random spots
+      els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
       await wait(1100);
+      const order = idx.concat([0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i))); // taken cards first: take = first k
+      g.kitty = order.map(i => g.kitty[i]);
+      els = order.map(i => els[i]);
     }
     if (!alive(ep)) return;
     const toOf = i => (i < k ? g.bidder : g.partner);
@@ -888,7 +894,7 @@ const PlayMode = (() => {
       const quick = [h('span', { class: 'sub', style: 'align-self:center' }, 'Quick:')];
       for (let k = 1; k <= 5; k++) {
         const b = h('button', { class: 'btn sm' + (hintsOn() && k === sug ? ' gold' : '') }, String(k));
-        b.onclick = () => { picked.clear(); for (let i = 0; i < k; i++) picked.add(i); refresh(); };
+        b.onclick = () => { picked.clear(); randPick(k).forEach(i => picked.add(i)); refresh(); }; // random spots each tap
         quick.push(b);
       }
       takeBtn.onclick = () => {
