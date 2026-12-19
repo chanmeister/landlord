@@ -204,6 +204,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   1 higher card out) + one bigger loser remain, leads the loser (a long hand only goes as a lead; a single/pair can still go out
   on someone else's lead). Why "Lead your Straight (8) while you hold the lead…". Sim 300 seed 7 old/new: 0 illegal/errors, no change.
   Replay script: /tmp/t/rp.js <codefile> all [showHand] (prints actual play vs bot pick + why, look-ahead off).
+- v2.11 (part 34a, Vincent: "tenants will bomb that 2"): `isWinner` ignores bombs, so the v2.10 loser-first lead also fires when
+  `bombOutChance() > 0.1`, even if the winner is really sure (no higher card out). His game: leads the 8-straight in all runs.
+  Sim 300 seed 7 vs v2.10: 0 illegal/errors (landlord % moved by game divergence only).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: set RELAY_URL once Vincent has the Worker; then read bug-reports/ / Vincent's games / part 20b findings 2-4)
