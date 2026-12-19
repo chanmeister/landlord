@@ -247,6 +247,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `shapeLike` (tenant leads) and `sizeEv` (x0.4, feeds `outIfLead`). Sims 300 games look-ahead off old/new: 0 illegal/errors,
   teammate bombs not out 1/4 -> 5/4 (seeds 7/11, normal range), plays/hand 98.5 -> 95.5. Scripts: /tmp/t/load.js + rp.js
   (<codefile> <name|all> [repo]; DBG=1), /tmp/t/shape.js (hand-built tenant leads with landlord passes).
+- v3.02 (part 39, Vincent: Maz shouldn't bet Chucky covers QQQ66 when he already passed on 33999): ai.js `cantBeat(seat, c)`:
+  the seat passed on an opponent's non-bomb play of c's size that c is at least as strong as (hand only shrinks, so they can't beat c).
+  The "Aggressive gamble" pass now needs a mate with !cantBeat and followChance >= 0.3; the part 29 "leave it to a teammate later"
+  defence also skips a mate who cantBeat. Tested on his game with freeBeat forced off: gamble 4/12 -> 0/12. Sims 300 seeds 7/11:
+  0 illegal/errors, teammate bombs not out 5/5.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
