@@ -10,7 +10,10 @@ const PlayMode = (() => {
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     seating = all.slice(0, 5);
   }
-  function startSession(opts = {}) { deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
+  // Online table (online.js): net = its game log API, netOpts = this game's {g, names, bots, gameNo}; null when playing bots alone.
+  let net = null, netOpts = null;
+  function startNet(o) { stop(); net = o.net; netOpts = o; start(); }
+  function startSession(opts = {}) { net = null; netOpts = null; deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => Store.get('hints', false);
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
@@ -601,9 +604,12 @@ const PlayMode = (() => {
     epoch++;
     const ep = epoch;
     const dl = deal;
+    if (net) { const o = netOpts; table = o.bots; nameOverride = o.names; }
+    else {
     if (!seating || !dl) newSeating(); // a fresh draw of bots every game (a saved deal reseats its own bots below)
     deal = null; // a saved deal is played once; Next game / a new session deals fresh cards
     { const all = Bots.list(); table = seating.map(i => all[i]); }
+    }
     if (dl) { // the bots that played this deal sit where they sat, if they still have those names
       const all = Bots.list(), used = new Set();
       const by = dl.rec.names.slice(1).map(n => { const i = all.findIndex((b, j) => !used.has(j) && b.name === n); if (i >= 0) used.add(i); return i; });
@@ -615,7 +621,8 @@ const PlayMode = (() => {
     const meta = Store.get('botMeta', { dir: 1, firstBidder: 0, gameNo: 1 });
     gameNo = meta.gameNo;
     g = Game.create({ dir: meta.dir, firstBidder: meta.firstBidder });
-    if (dl) { // Developer options → play a saved deal: same cards, first bidder and direction
+    if (net) { g = netOpts.g; gameNo = netOpts.gameNo; }
+    else if (dl) { // Developer options → play a saved deal: same cards, first bidder and direction
       const r = dl.rec;
       g = Game.create({ dir: r.dir, firstBidder: r.firstBidder });
       g.hands = r.hands.map(hd => Engine.sortCards(hd.map(c => ({ ...c }))));
@@ -701,10 +708,11 @@ const PlayMode = (() => {
       let amount;
       const scripted = g.scriptBids && g.scriptBids.length ? g.scriptBids.shift() : null;
       if (scripted) { await wait(delay()); amount = scripted.amount; } // a saved deal, keeping its bids
-      else if (s === 0) amount = await humanBid();
+      else if (s === 0) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
+      else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s))); }
       else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
       if (!alive(ep)) return;
-      if (s !== 0) {
+      if (s !== 0 && (!net || net.host)) {
         devNote(s, `${amount ? 'bids ' + amount : 'passes'}${scripted ? ' (as in the saved game)' : ''} · ${AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount)}${botStyle(s)}`, true);
       }
       Game.placeBid(g, s, amount);
@@ -784,6 +792,20 @@ const PlayMode = (() => {
       const order = idx.concat([0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i)));
       g.kitty = order.map(i => g.kitty[i]);
       els = order.map(i => els[i]);
+      if (net) { if (net.host) await net.sendKitty([[g.partner, g.kitty.slice(k)]]); net.mine('kitty', idx); }
+    }
+    else if (net) { // online: the host's bot or another player picks; everyone reads it from the log
+      if (net.host && net.isBot(g.bidder)) await wait(delay() + 300);
+      const order = q => q.concat([0, 1, 2, 3, 4, 5].filter(i => !q.includes(i)));
+      const idx = await net.other('kitty', g.bidder, () => randPick(AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder))),
+        q => { const kk = order(q).map(i => g.kitty[i]); return net.sendKitty([[g.bidder, kk.slice(0, q.length)], [g.partner, kk.slice(q.length)]]); });
+      if (!alive(ep)) return;
+      k = idx.length;
+      els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
+      $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
+      await wait(1100);
+      g.kitty = order(idx).map(i => g.kitty[i]);
+      els = order(idx).map(i => els[i]);
     }
     else {
       await wait(delay() + 300);
@@ -798,6 +820,12 @@ const PlayMode = (() => {
       els = order.map(i => els[i]);
     }
     if (!alive(ep)) return;
+    if (net && !net.host && (g.bidder === 0 || g.partner === 0)) { // my real middle cards (the host sends them privately)
+      const mineK = await net.myKitty();
+      if (!alive(ep)) return;
+      const at = g.bidder === 0 ? 0 : k;
+      mineK.forEach((c, i) => { g.kitty[at + i] = c; });
+    }
     const toOf = i => (i < k ? g.bidder : g.partner);
     // Cards for the other players fly off face down.
     await Promise.all(els.map((e, i) => i).filter(i => toOf(i) !== 0).map((i, j) => {
@@ -913,7 +941,22 @@ const PlayMode = (() => {
       undoSnap();
       const s = g.turn;
       let res;
-      if (s === 0) res = await humanTurn(ep, 0);
+      if (s === 0) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
+      else if (net) { // online: someone else's move, from the host (bots, checked moves) or the log
+        if (net.host && net.isBot(s)) await wait(delay());
+        if (!alive(ep)) return;
+        const v = await net.other('play', s, () => { const r = AI.choosePlay(ctxFor(s)); return r.play ? r.play.cards.map(c => c.id) : null; });
+        if (!alive(ep)) return;
+        let cards = null;
+        if (v && v.length) {
+          if (net.host) { const hd = new Map(g.hands[s].map(c => [c.id, c])); cards = v.map(id => hd.get(id)).filter(Boolean); }
+          else { cards = v.map(net.card); const hd = g.hands[s].slice(); hd.splice(0, cards.length); g.hands[s] = Engine.sortCards([...hd, ...cards]); } // swap unseen cards for the real ones
+        }
+        res = Game.play(g, s, cards);
+        if (!res.ok) res = Game.play(g, s, null); // safety
+        if (res.ok && res.combo) await animatePlay(s, res.combo);
+        else bubble(s, 'Pass', 'pass');
+      }
       else if (ctl.has(s) && Dev.use('devControl')) res = await humanTurn(ep, s); // you're playing this bot's hand
       else {
         await wait(delay());
@@ -1045,7 +1088,8 @@ const PlayMode = (() => {
   async function gameOver(ep) {
     const nm = names();
     lastScore = null;
-    if (!g.practice) { // a saved deal played again (developer options) doesn't count towards the scores
+    if (net) { await net.end(g); if (!alive(ep)) return; }
+    if (!g.practice && !net) { // a saved deal played again (developer options) doesn't count towards the scores
       const map = scoreMap(), add = {};
       for (let s = 0; s < 6; s++) { map[scoreKey(nm, s)] = (map[scoreKey(nm, s)] || 0) + g.scores[s]; add[scoreKey(nm, s)] = g.scores[s]; }
       Store.set('botScores', map);
@@ -1058,7 +1102,7 @@ const PlayMode = (() => {
     }
     const totals = seatTotals(nm);
     const rec = History.save(g, nm, gameNo);
-    if (!g.practice) advanceMeta();
+    if (!g.practice && !net) advanceMeta();
     const lWin = Game.team(g, g.winner) === 'L';
     const iWon = g.scores[0] > 0;
     if (iWon) { confetti(); Sfx.win(); } else Sfx.lose();
@@ -1067,7 +1111,7 @@ const PlayMode = (() => {
         h('b', {}, nm[s]), h('span', { class: 'sub' }, Game.team(g, s) === 'L' ? (s === g.bidder ? ' 👑 L' : ' L') : ''),
         h('span', { class: 'grow' }),
         h('span', { class: 'n ' + (g.scores[s] > 0 ? 'pos' : 'neg') }, (g.scores[s] > 0 ? '+' : '') + g.scores[s]),
-        h('span', { class: 'sub tot' }, 'total ' + totals[s])),
+        net ? null : h('span', { class: 'sub tot' }, 'total ' + totals[s])),
       h('div', { class: 'reshand' }, g.hands[s].length ? Engine.sortCards(g.hands[s]).map(c => cardEl(c, 'sm')) : h('span', { class: 'out' }, 'Out! 🎉'))));
     function showResults() {
     const m = modal([
@@ -1075,19 +1119,22 @@ const PlayMode = (() => {
       h('div', { class: 'result-sub' }, `${g.autoWin ? `Everyone passed · ${nm[g.bidder]} wins automatically at 2` : `${nm[g.winner]} went out first · bid ${g.highBid}`} · ${iWon ? 'you win' : 'you lose'} ${Math.abs(g.scores[0])}${g.practice ? ` · deal of game ${g.practice.from}, not counted` : ''}`),
       h('div', { class: 'resrows' }, rows),
       h('div', { class: 'actions' },
-        h('button', { class: 'btn', onclick: () => { m.close(); App.home(); } }, 'Home'),
+        h('button', { class: 'btn', onclick: () => { m.close(); goHome(); } }, 'Home'),
         h('button', { class: 'btn', onclick: () => Replay.open(rec, { from: 'game', results: showResults, closeResults: () => m.close(), saved: { g, table, gameNo } }) }, '▶ Replay'),
-        Dev.use('devUndo') && !g.autoWin && undoStack.length ? h('button', { class: 'btn', onclick: undoTrick }, '↶ Undo') : null,
+        !net && Dev.use('devUndo') && !g.autoWin && undoStack.length ? h('button', { class: 'btn', onclick: undoTrick }, '↶ Undo') : null,
         nextBtn(() => m.close()))], { center: true, sticky: true });
     // Fallback under the results box, in case it ever gets closed some other way.
-    setControls([h('button', { class: 'btn', onclick: () => { m.close(); App.home(); } }, 'Home'), nextBtn(() => m.close())]);
+    setControls([h('button', { class: 'btn', onclick: () => { m.close(); goHome(); } }, 'Home'), nextBtn(() => m.close())]);
     }
     showResults();
   }
 
   // After a normal game: deal the next one. After a practice deal (developer options): play the same deal
   // again, since a "next game" there would leave practice and start a new, counted game.
+  function goHome() { if (net) { const n0 = net; stop(); n0.lobby(); } else App.home(); }
   function nextBtn(close) {
+    if (net) return net.host ? h('button', { class: 'btn gold', onclick: () => { close(); net.next(); } }, 'Next game')
+      : h('button', { class: 'btn', disabled: true }, 'The host starts the next game');
     if (!g.practice) return h('button', { class: 'btn gold', onclick: () => { close(); start(); } }, 'Next game');
     const pr = g.practice;
     return h('button', { class: 'btn gold', onclick: () => { close(); playDeal(pr.rec, pr.keepBids); } }, '↻ Same deal');
@@ -1148,7 +1195,8 @@ const PlayMode = (() => {
     if (g && (g.phase === 'play' || g.phase === 'kitty' || g.phase === 'bidding')) {
       if (!(await confirm('Leave this game?', 'The current hand will be abandoned. Scores from finished games are kept.', 'Leave'))) return;
     }
-    stop(); App.home();
+    const n0 = net; stop();
+    if (n0) n0.lobby(); else App.home();
   }
 
   function stop() { epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); }
@@ -1212,6 +1260,6 @@ const PlayMode = (() => {
     deal = { rec, keepBids };
     start();
   }
-  return { start: startSession, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
+  return { start: startSession, startNet, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
 })();
 

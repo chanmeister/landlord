@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '2.18';
+const APP_VERSION = '2.19';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -164,7 +164,7 @@ const App = (() => {
     applyPrefs();
     PlayMode.stop();
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
-    $('#play').classList.add('hidden'); $('#helper').classList.add('hidden'); Replay.close();
+    $('#play').classList.add('hidden'); $('#helper').classList.add('hidden'); $('#online').classList.add('hidden'); Replay.close();
     const scr = $('#home'); scr.classList.remove('hidden'); scr.innerHTML = '';
     const fan = h('div', { class: 'logo-cards' });
     const show = [{ p: 17, id: 'a' }, { p: 15, suit: '♥', id: 'b' }, { p: 14, suit: '♣', id: 'c' }, { p: 13, suit: '♦', id: 'd' }, { p: 16, id: 'e' }];
@@ -184,6 +184,7 @@ const App = (() => {
           h('div', { class: 'play-stack' },
             h('button', { class: 'btn gold', onclick: () => { scr.classList.add('hidden'); PlayMode.start(); } }, '🎲  Random bots'),
             h('button', { class: 'btn gold', onclick: () => chooseBotsModal(scr) }, '🤖  Choose bots'))),
+        Net.configured() ? h('button', { class: 'btn gold', onclick: () => Online.open() }, '🌐  Online table') : null,
         h('div', { class: 'row', style: 'flex-wrap:nowrap' },
           h('button', { class: 'btn ghost grow', onclick: Replay.historyModal }, '📜  History'),
           h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules'))),

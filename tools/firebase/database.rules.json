@@ -1,0 +1,33 @@
+{
+  "rules": {
+    "table": {
+      ".read": false,
+      "meta": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('hostUid').val() === auth.uid || !data.child('hostUid').exists() || (!root.child('table/presence/' + data.child('hostUid').val()).exists() && data.child('phase').val() !== 'play'))"
+      },
+      "seats": {
+        ".read": "auth != null",
+        "$seat": {
+          ".write": "auth != null && (root.child('table/meta/hostUid').val() === auth.uid || (root.child('table/meta/phase').val() !== 'play' && ((newData.child('uid').val() === auth.uid && newData.child('kind').val() === 'human' && (!data.exists() || data.child('kind').val() === 'bot' || data.child('uid').val() === auth.uid)) || (data.child('uid').val() === auth.uid && (!newData.exists() || newData.child('uid').val() === auth.uid)))))"
+        }
+      },
+      "presence": {
+        ".read": "auth != null",
+        "$uid": { ".write": "auth != null && auth.uid === $uid" }
+      },
+      "game": { ".read": "auth != null", ".write": "root.child('table/meta/hostUid').val() === auth.uid" },
+      "log": { ".read": "auth != null", ".write": "root.child('table/meta/hostUid').val() === auth.uid" },
+      "actions": {
+        ".read": "root.child('table/meta/hostUid').val() === auth.uid",
+        ".write": "root.child('table/meta/hostUid').val() === auth.uid",
+        "$seat": { ".write": "auth != null && root.child('table/game/uids/' + $seat).val() === auth.uid" }
+      },
+      "priv": {
+        ".write": "root.child('table/meta/hostUid').val() === auth.uid",
+        "$seat": { ".read": "auth != null && (root.child('table/game/uids/' + $seat).val() === auth.uid || root.child('table/meta/hostUid').val() === auth.uid)" }
+      },
+      "secret": { ".read": "root.child('table/meta/hostUid').val() === auth.uid", ".write": "root.child('table/meta/hostUid').val() === auth.uid" }
+    }
+  }
+}
