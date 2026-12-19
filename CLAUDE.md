@@ -212,6 +212,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   live games build the rec as before). Dialog warns "Reports and notes are public". styles.css: replay bar icons 34px under 420px wide
   (7 icons with Dev on still fit at 360px).
 - v2.14 (Vincent): 💾 Save removed from the bug dialog (no files on players' devices); Copy / Share / 🐙 Send remain.
+- v2.15 (Vincent): 📋 Copy button removed from the bug dialog (copy() stays as Share's fallback); styles.css re-enables
+  overscroll (pull-to-refresh) only on home (`html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden)`; #play covers #home without hiding it). Relay confirmed working (reports g4, g17 in bug-reports/).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b findings 2-4)

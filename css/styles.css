@@ -411,3 +411,5 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 
 /* narrow phones: replay bar has up to 7 icons (v2.13) */
 @media (max-width:420px){#play .topbar{gap:5px;padding-left:6px;padding-right:6px}#play .topbar .icon-btn{width:34px;height:34px;font-size:16px}#play .topbar .btn.rp-mode{padding-left:8px;padding-right:8px}}
+/* pull-to-refresh only on the home screen (v2.15); games and replays keep overscroll off */
+html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden) body{overscroll-behavior:auto}
