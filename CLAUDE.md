@@ -310,6 +310,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   the seat of a human whose presence has been gone GRACE (closed the app / ‹ Home without the stand-up landing), and api.end (host)
   frees the seats of players who left mid-game (subs 'left'). Mid-game the seat stays "🤖 for <name>" until the game ends.
   Tests: /tmp/t/leave.js (close the page between games -> seat freed after grace), end3.js. 0 errors.
+- v3.11 (Vincent: Home mid-game should take your name off the seat; show seat changes on the table): online.js host `toBot(a)`:
+  a 'left' player's seat becomes a real bot for the rest of the game (game kinds/uids/names/bots, seats, subs/priv/actions cleared;
+  a bot not at the table); the leaver is then a watcher and can "Take this seat" on any bot (claims). Dropped players ('gone') still
+  keep their seat. `api.lobby` resets `running` (taking a seat again joins afresh; it stalled before). Host `other()` also
+  wakes when the seat's kind turns bot. play.js `netAvatar`: online avatars are 🤖 for bots / initial for players; when a seat
+  changes hands the avatar flips (scale + rotateY, ~0.55 s) and a toast says "🤖 A bot plays for X now" / "👤 X joined the table";
+  online.js calls `PlayMode.seatsChanged()` on game/subs changes. Test /tmp/t/end4.js (leave -> bot seat, take it back, game goes on), 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

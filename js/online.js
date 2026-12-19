@@ -47,8 +47,8 @@ const Online = (() => {
       offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); hostChanged(); ended(); maybeJoin().catch(e => console.error('join', e)); }));
       offs.push(Net.on(T + '/seats', x => { seats = toObj(x); render(); poke(); }));
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; render(); }));
-      offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); }));
-      offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); maybeJoin().catch(e => console.error('join', e)); }));
+      offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); if (running && gm) PlayMode.seatsChanged(); }));
+      offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); poke(); maybeJoin().catch(e => console.error('join', e)); }));
       offs.push(Net.onConnected(c => { if (c && here) hello(); }));
       tick = setInterval(watch, 1000);
     }
@@ -150,6 +150,7 @@ const Online = (() => {
     if (!gm || !x || x.no !== gm.no) return;
     gm.kinds = x.kinds; gm.uids = x.uids; gm.names = x.names;
     if (gmNames) for (let k = 1; k < 6; k++) gmNames[k] = x.names[ab(k)];
+    if (running === x.no) PlayMode.seatsChanged();
   }
   // Every second: the host puts bots in for players who have been gone for GRACE and hands out claimed seats;
   // the other players take over as host if the host has been gone for GRACE.
@@ -166,6 +167,8 @@ const Online = (() => {
         if (t - away[a] >= GRACE) { delete away[a]; Net.set(T + '/subs/' + a, 'gone').catch(() => {}); }
       }
       for (const [a, c] of Object.entries(claims)) handOver(+a, c);
+      // A player who left on purpose (‹ Home) leaves the table: their seat becomes a bot's for the rest of the game.
+      for (let a = 0; a < 6; a++) if (subs[a] === 'left' && gi.kinds[a] === 'human' && gi.uids[a] !== uid) toBot(a);
       // Make sure every player who gets middle cards can read them (a seat handed over around the kitty step).
       const g = hostG;
       if (g && g.kittyKeep && g.no === gi.no) for (const [s, ks] of [[g.bidder, g.kittyKeep.bidder], [g.partner, g.kittyKeep.partner]]) {
@@ -201,6 +204,17 @@ const Online = (() => {
   }
   // Host: give a claimed bot seat to the watcher who asked.
   let handing = {};
+  async function toBot(a) {
+    if (handing[a]) return;
+    handing[a] = true;
+    const gi = gameInfo, all = Bots.list(), taken = new Set(gi.names);
+    const pool = all.map((b, i) => i).filter(i => !taken.has(all[i].name));
+    const b = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 0;
+    const up = { ['game/kinds/' + a]: 'bot', ['game/uids/' + a]: '', ['game/names/' + a]: all[b].name, ['game/bots/' + a]: b,
+      ['seats/' + a]: { kind: 'bot', name: all[b].name, bot: b }, ['subs/' + a]: null, ['priv/' + a]: null, ['actions/' + a]: null };
+    await Net.update(T, up).catch(e => console.error('toBot', e));
+    handing[a] = false;
+  }
   async function handOver(a, c) {
     if (handing[a]) return;
     const gi = gameInfo, g = hostG;
@@ -383,7 +397,7 @@ const Online = (() => {
         else {
           const i = n, a = ab(s);
           // the player's move, or a bot's if they are away (or go away while we wait)
-          const x = await until(() => { const q = actions[a]; return q && q.n === i && q.g === gm.no && q.t === t ? q : subs[a] ? { bot: true } : undefined; });
+          const x = await until(() => { const q = actions[a]; return q && q.n === i && q.g === gm.no && q.t === t ? q : subs[a] || gm.kinds[a] === 'bot' ? { bot: true } : undefined; });
           if (n !== i) return null; // the table was restarted meanwhile
           val = x.bot ? botFn() : x.v == null ? null : x.v;
         }
@@ -422,6 +436,7 @@ const Online = (() => {
     // Back to the lobby in the middle of a game: a bot plays for me until I come back (↩ Back to the game).
     lobby() {
       if (meta && meta.phase === 'play' && gm && gm.no === meta.gameNo) Net.set(T + '/subs/' + my, 'left').catch(() => {});
+      running = 0; // not at the table any more: taking a seat again joins afresh
       open();
     },
     next() { startGame(); },

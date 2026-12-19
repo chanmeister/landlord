@@ -167,7 +167,7 @@ const PlayMode = (() => {
       h('div', { id: 'controls' }),
       h('div', { id: 'hand', style: 'position:relative' }, h('div', { class: 'bubble mybubble', id: 'bub0' }), h('div', { id: 'myHint' })));
     scr.append(top, table, me);
-    lastWhy = null; // a new table starts with no note
+    lastWhy = null; avKey.length = 0; // a new table starts with no note (and fresh seat faces)
     setupHandInput();
     renderSortBar();
     devRefresh();
@@ -311,6 +311,23 @@ const PlayMode = (() => {
     $('#dirBadge').textContent = g.dir === 1 ? '↻' : '↺';
   }
 
+  // Online: a bot's avatar is 🤖, a player's their initial. When a seat changes hands (a bot takes over, or someone
+  // takes the seat), the avatar flips over to the new face so everyone at the table sees it.
+  const avKey = [];
+  function netAvatar(s, seat, label) {
+    const av = seat && seat.querySelector('.avatar'), tn = av && av.firstChild;
+    if (!tn || tn.nodeType !== 3) return;
+    const bot = net.isBot(s), face = bot ? '🤖' : (label || '?')[0], key = (bot ? 'b:' : 'h:') + label;
+    if (avKey[s] === key) return;
+    const first = avKey[s] == null; avKey[s] = key;
+    if (first || tn.nodeValue === face) { tn.nodeValue = face; return; }
+    if (!av.animate) { tn.nodeValue = face; return; }
+    av.animate([{ transform: 'scale(1) rotateY(0)' }, { transform: 'scale(1.25) rotateY(90deg)' }], { duration: 250, easing: 'ease-in' }).onfinish = () => {
+      tn.nodeValue = face;
+      av.animate([{ transform: 'scale(1.25) rotateY(-90deg)' }, { transform: 'scale(1) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
+      toast(bot ? `🤖 A bot plays for ${label.replace(/^🤖 for /, '')} now` : `👤 ${label} joined the table`);
+    };
+  }
   function updateSeats() {
     document.body.classList.toggle('bidphase', !!g && (g.phase === 'bidding' || g.phase === 'kitty'));
     for (let s = 0; s < 6; s++) {
@@ -318,7 +335,7 @@ const PlayMode = (() => {
       if (c) c.textContent = s === 0 ? (g.hands[0].length ? `· ${g.hands[0].length}` : '') : g.hands[s].length;
       if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
       const seat = s === 0 ? $('#meWho') : $('#seat' + s);
-      if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; }
+      if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; netAvatar(s, seat, t); }
       seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
       const r = $('#role' + s);
       if (r && g.bidder !== null) {
@@ -1267,6 +1284,7 @@ const PlayMode = (() => {
     deal = { rec, keepBids };
     start();
   }
-  return { start: startSession, startNet, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
+  const seatsChanged = () => { if (g && net && !$('#play').classList.contains('hidden')) updateSeats(); };
+  return { start: startSession, startNet, seatsChanged, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
 })();
 
