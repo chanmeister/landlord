@@ -521,6 +521,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.46 (Vincent: table scores too roomy): styles.css `.ol-sgrid` dense: auto-width columns (not the solo grid's fixed
   100% layout under 520px), padding 2px 4px, 12px text, side + points on one line, running total below. play.js
   `setPointerCapture` in a try (threw for a pointer already gone; seen as page errors in mptest 36).
+- v3.47 (Vincent: don't make everyone tap Pass on an unbeatable joker bomb): play.js `sureBomb()` = the trick is a red+black or
+  red+red joker bomb (only 2 red jokers exist), or black+black once a red joker has been played. playLoop then passes each seat by
+  itself at the normal pace (`delay()` per seat, Pass bubble), your seat too (no buttons); online each phone does it for its own
+  seat (net.mine) and the host for bots, other seats come through net.other/the log as before. The bomb toast adds "Nobody can
+  beat it, so everyone passes." (3.5 s) and says "You play" for you. Test /tmp/ab/t.js (playDeal with jokers dealt to you or a bot).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

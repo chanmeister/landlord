@@ -1039,7 +1039,16 @@ const PlayMode = (() => {
       undoSnap();
       const s = g.turn;
       let res;
-      if (s === 0 && myMove()) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
+      // Nobody can beat the trick (sureBomb): pass by itself, one seat at a time at the usual pace. Online, each phone does
+      // this for its own seat and the host for its bots; other seats' passes arrive as usual.
+      if (s !== g.lastSeat && sureBomb() && (!net || (s === 0 && myMove()))) {
+        await wait(delay());
+        if (!alive(ep)) return;
+        res = Game.play(g, s, null);
+        if (net) net.mine('play', null);
+        bubble(s, 'Pass', 'pass');
+      }
+      else if (s === 0 && myMove()) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
       else if (net) { // online: someone else's move, from the host (bots, checked moves) or the log
         if (net.host && net.isBot(s)) await wait(delay());
         if (!alive(ep)) return;
@@ -1087,6 +1096,15 @@ const PlayMode = (() => {
     }
   }
 
+  // The trick holds a joker bomb nothing can beat: red+black or red+red (only two red jokers exist), or black+black
+  // once a red joker has been played (no red pair left, and no black joker left for red+black).
+  function sureBomb() {
+    const t = g.target;
+    if (!t || t.type !== 'jokerbomb') return false;
+    if (t.key[0] >= 1) return true;
+    return g.played.some(e => e.combo && e.combo !== t && e.combo.cards.some(c => c.p === Engine.RJ));
+  }
+
   function ctxFor(s) {
     const counts = {}; for (let k = 0; k < 6; k++) counts[k] = g.hands[k].length;
     const maxBid = {}; for (let k = 0; k < 6; k++) maxBid[k] = 0;
@@ -1119,7 +1137,8 @@ const PlayMode = (() => {
     if (fromHand) renderHand();
     if (combo.type === 'bomb' || combo.type === 'jokerbomb') {
       $('#table').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260, iterations: 2 });
-      toast(`💥 ${names()[s]} plays a ${Engine.describe(combo).toLowerCase()}!`);
+      const sure = g.phase === 'play' && sureBomb();
+      toast(`💥 ${s === 0 && !watching() ? 'You play' : names()[s] + ' plays'} a ${Engine.describe(combo).toLowerCase()}!${sure ? ' Nobody can beat it, so everyone passes.' : ''}`, sure ? 3500 : undefined);
     }
   }
 
