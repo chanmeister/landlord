@@ -15,7 +15,8 @@ async function table(t, names, o = {}) {
   return ps;
 }
 async function startAll(t, ps, auto = {}) {
-  for (const p of ps) await p.auto(true, auto[p.name] || {});
+  // the first phone bids at least 3 when it can, so a game never ends in an all-pass auto-win (no plays to wait for)
+  for (const [i, p] of ps.entries()) await p.auto(true, Object.assign(i === 0 ? { bid: 'min' } : {}, auto[p.name] || {}));
   await ps[0].start();
   await t.waitFor(async () => (await meta() || {}).phase === 'play', 10000, 'game starts');
   await t.waitFor(async () => (await Promise.all(ps.map(p => p.atTable()))).every(Boolean), 20000, 'every player at the table');
