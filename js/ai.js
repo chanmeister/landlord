@@ -96,8 +96,10 @@ const AI = (() => {
     const bp = plan(hand, true);
     const ctl = bp.filter(c => E.isBomb(c) || isWinner(c)).length;
     const losers = bp.length - ctl;
-    if (ctl >= losers - 1) return false; // enough leads already: keep the bomb
     const a = view.aggr || 0;
+    // Enough leads already: the extra lead still helps (bug report g33: Chucky's black joker bomb with both red
+    // jokers gone), but split only when a bomb that beats a joker single is even less likely (half the bar).
+    if (ctl >= losers - 1) return bombOutChance() <= 0.06 + 0.06 * a;
     return bombOutChance() <= 0.12 + 0.12 * a + (losers - ctl >= 3 ? 0.06 : 0);
   }
   // Shape memory by elimination (part 39). m = {size: evidence} for one player (+ led/followed, - passed).
@@ -353,7 +355,7 @@ const AI = (() => {
       // Part 30: say so when a joker goes as a single because the bomb was split.
       if (r && r.play && r.play.type === 'single' && r.play.key[0] >= 16 && !/joker/i.test(r.why || '') &&
           ctx.hand.filter(c => c.p >= 16).length >= 2 && splitJokers(ctx.hand))
-        r.why = `${bombOutChance() < 0.005 ? 'No bomb can still be out' : `A bomb out there looks unlikely (about ${Math.max(1, Math.round(bombOutChance() * 100))}%)`} and you need more leads than you have, so your jokers work better as two single winners than as one bomb: one joker takes this, the other stays for another trick.`;
+        r.why = `${bombOutChance() < 0.005 ? 'No bomb can still be out' : `A bomb out there looks unlikely (about ${Math.max(1, Math.round(bombOutChance() * 100))}%)`}, so your jokers work better as two single winners than as one bomb: one joker takes this, the other stays for another trick.`;
       if (opts.lookAhead === false || !LOOK.on) return weakFirst(ctx, r);
       return weakFirst(ctx, lookAhead(ctx, r, lastScored, opts) || r);
     } finally { view = null; }
@@ -945,11 +947,14 @@ const AI = (() => {
         const f = scored.filter(x => !E.isBomb(x.c) && x.c.n === 1 && x.c.key[0] <= 11).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
         if (f) return { play: f.c, why: `${nm(runner)} plays next and is close to going out: lead low so they can shed a card.` };
       }
-      if (helper && HELP.feed && ctx.counts[runner] <= 2 && nearN > 2 && hand.length > 1) {
+      // Bug report g10 (Vincent): even with a landlord nearly out, feed a runner who plays right after me (no opponent
+      // with cards in between) when they very likely beat my lowest play: they go out before the landlord acts.
+      const runnerNext = ctx.order.find(s => ctx.counts[s] > 0) === runner;
+      if (helper && HELP.feed && ctx.counts[runner] <= 2 && (nearN > 2 || runnerNext) && hand.length > 1) {
         const k = ctx.counts[runner];
         const low = n => scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
         const f = low(k) || (k === 2 ? low(1) : null);
-        if (f) return { play: f.c, why: `${nm(runner)} has ${k} card${k > 1 ? 's' : ''} left: lead your lowest ${f.c.n === 1 ? 'single' : 'pair'} so they can follow and go out.` };
+        if (f && (nearN > 2 || finishProb(f.c, runner) >= 0.6 - 0.1 * aggr)) return { play: f.c, why: `${nm(runner)} has ${k} card${k > 1 ? 's' : ''} left: lead your lowest ${f.c.n === 1 ? 'single' : 'pair'} so they can follow and go out.` };
       }
       // Near the end: lead the biggest hand that leaves just one single (e.g. 9-10-J-Q-K-A, keeping a K).
       // Big hands can only go out on your own lead; a single can still follow someone else's.
@@ -1036,6 +1041,23 @@ const AI = (() => {
         return { play: null, why: 'Aggressive gamble: an opponent is nearly out, but a teammate plays after you on this trick. Keep your cards and bet they cover it.' };
     }
     if (finishers.length || oppHolds) {
+      // Bug report g7 (Vincent): a teammate on 1-2 cards plays right after me (no opponent with cards between) and
+      // could go out over this trick. Blocking raises the bar for them; leave it to them when they likely beat it.
+      // Cautious bots need more (Rock 65%, Maniac 45%), since if the teammate can't, the opponent may finish.
+      if (!partnerLeads && !E.isBomb(target)) {
+        const nx = ctx.order.find(s => ctx.counts[s] > 0);
+        if (nx != null && ctx.teamOf(nx) === myTeam && ctx.counts[nx] <= 2) {
+          const pm = finishProb(target, nx);
+          // vs blocking with my lowest non-bomb single and then leading my lowest card to them (singles only).
+          let bk = 0;
+          const nb = target.type === 'single' && scored.filter(x => !E.isBomb(x.c)).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
+          if (nb) {
+            const rest = removeCards(hand, nb.c.cards), low = rest.length ? E.classify([rest.slice().sort((a, b) => a.p - b.p)[0]]) : null;
+            bk = (1 - beatChance(nb.c)) * (low ? finishProb(low, nx) : 1);
+          }
+          if (pm >= 0.55 - 0.1 * aggr || pm > bk + 0.1 - 0.1 * aggr) return { play: null, why: `${nm(nx) === 'You' ? 'Your teammate' : nm(nx)} plays next with ${ctx.counts[nx]} card${ctx.counts[nx] > 1 ? 's' : ''} and could go out over this (~${Math.round(pm * 100)}%, more than if you block it): leave it to them.` };
+        }
+      }
       // Risk = chance a nearly-out opponent still finishes over my play. A bomb is worth more than any joker, never
       // its face cards (3333 is not "four low 3s"): block with a non-bomb that very likely holds, and bomb only if
       // none does. Exception (Vincent): bomb when it leaves just one lead, so I take the trick and go out.
@@ -1198,6 +1220,9 @@ const AI = (() => {
       return { play: null, why: 'Beating this would cost too much; pass.' };
     }
     if (bombs.length) {
+      // A bomb that leaves one play goes out: win the trick, then lead the rest (bug report g41: Mandy 5 sj BJ passed a K).
+      const outNow = bombs.find(x => plan(removeCards(hand, x.c.cards)).length <= 1);
+      if (outNow) return { play: outNow.c, why: 'Bomb, then lead your last play to go out.' };
       const b = bombs[bombs.length > 1 ? 0 : 0];
       const afterCost = handCost(removeCards(hand, b.c.cards));
       if (b.c.type === 'jokerbomb') {

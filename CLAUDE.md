@@ -436,6 +436,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   He calls tenants "Farmers" (F). (2) Bots back to plain names (bots.js DEFAULTS; REVS rev 4 `_plain` strips -bot from saved names,
   `renameScores` moves 'bot:Maz-bot' -> 'bot:Maz'; rev 3 is a no-op now). Every bot name shows " bot" (play.js `isBotSeat`/`botTag`:
   seat names, results, card tracker, solo score grid header; online `net.isBot`). The host renames old "Maz-bot" lobby seats itself (v3.20).
+- v3.32 (bug reports in bug-reports/, Vincent): ai.js (1) g41: a bomb that leaves one play is played on any trick
+  (bomb section, "Bomb, then lead your last play to go out"; Mandy held 5 sj BJ and passed a K and a 2). (2) g7: in the block
+  section, a teammate on 1-2 cards playing right after me (no opponent with cards between) is left to go out when
+  finishProb(target, mate) >= 0.55 - 0.1*aggr or beats blocking (my lowest single holding x mate beating my lowest card) by
+  0.1 - 0.1*aggr (Maz K'd Chucky's J with V on 1 card next). (3) g10: helper feed leads its lowest single/pair into a 1-2 card
+  runner even when a landlord is nearly out, if the runner plays right after me and finishProb >= 0.6 - 0.1*aggr. (4) g33:
+  `splitJokers` no longer refuses when the bomb plan already has enough leads; then it needs bombOutChance <= 0.06 + 0.06*aggr
+  (half the bar). Chucky (both red jokers gone) plays one black joker on a 2. Report g1 (v2.19 Maz full house) was already fixed
+  by v3.01. Sims 300 games look-ahead off old/new: 0 illegal/errors, teammate bombs not out 3/4 -> 5/1 (seeds 7/11).
+  Replay script: `node tools/rp.js <file with a code> <name|all>` (HANDS=1 prints hands, FROM=n starts at play n), look-ahead off.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
@@ -484,7 +494,7 @@ Parts (estimates, each its own chat; offer to update this file at ~80k):
 - B: DONE in v3.03 (see Log). B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
 - C: DONE in v3.27 (see Log): watch live, shared scoreboard, sets of 3 with the host choosing who sits out (Vincent, 20 Dec).
 
-## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b finding 3)
+## To-do (from 17 Dec; next: new bug-reports/ (5 read in v3.32) / Vincent's games / part 20b finding 3)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
