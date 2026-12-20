@@ -19,8 +19,12 @@ const Online = (() => {
   // the running game
   let gm = null, my = -1, isHost = false, n = 0, log = [], actions = {}, priv = null, waiters = [], gameOffs = [], running = 0, phId = 1000;
   // part B: who is away (subs), seat requests (claims, host only), moves I sent (to spot a bot move logged in my place)
-  let emptySince = 0, seatAway = {}, subs = {}, claims = {}, kitSent = {}, logLoaded = false, sent = {}, gmNames = null, away = {}, hostAway = 0, tick = null, joining = false;
+  let emptySince = 0, seatAway = {}, dealtNo = 0, conn = false, lastHello = 0, subs = {}, claims = {}, kitSent = {}, logLoaded = false, sent = {}, gmNames = null, away = {}, hostAway = 0, tick = null, joining = false;
   const GRACE = (+new URLSearchParams(location.search).get('grace') || 20) * 1000; // ?grace=3 in tests
+  // A player whose phone went to another app (page hidden) before it lost touch gets much longer before a bot steps in.
+  const AWAY_GRACE = (+new URLSearchParams(location.search).get('away') || 180) * 1000;
+  const wasAway = {}; // uid -> their presence said "away" when last seen
+  const graceFor = u => wasAway[u] ? AWAY_GRACE : GRACE;
 
   const v = a => (a - my + 6) % 6; // absolute seat → my view (me = 0)
   const ab = s => (s + my) % 6;    // my view → absolute seat
@@ -46,10 +50,10 @@ const Online = (() => {
       opened = true;
       offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); hostChanged(); ended(); maybeJoin().catch(e => console.error('join', e)); }));
       offs.push(Net.on(T + '/seats', x => { seats = toObj(x); render(); poke(); }));
-      offs.push(Net.on(T + '/presence', x => { presence = x || {}; render(); }));
+      offs.push(Net.on(T + '/presence', x => { presence = x || {}; for (const [u, p] of Object.entries(presence)) wasAway[u] = !!(p && p.away); render(); }));
       offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); if (running && gm) PlayMode.seatsChanged(); }));
       offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); poke(); maybeJoin().catch(e => console.error('join', e)); }));
-      offs.push(Net.onConnected(c => { if (c && here) hello(); }));
+      offs.push(Net.onConnected(c => { conn = c; if (c && here) hello(); }));
       tick = setInterval(watch, 1000);
     }
     render();
@@ -58,7 +62,9 @@ const Online = (() => {
   // presence = "at the online table" (lobby or playing). Going back to the home screen leaves the table:
   // between games I stand up (a bot gets my seat); during a game a bot plays for me after GRACE, and I'm not seated next game.
   let here = false;
-  const hello = () => Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION }).catch(() => {});
+  const hello = () => Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION, away: document.hidden || null }).catch(() => {});
+  // Switching to another app isn't leaving: say so, so the host waits longer if this phone then loses touch.
+  document.addEventListener('visibilitychange', () => { if (opened && here && uid) Net.update(T + '/presence/' + uid, { away: document.hidden || null }).catch(() => {}); });
   function close() {
     here = false;
     if (meta && meta.phase !== 'play') stand();
@@ -158,6 +164,9 @@ const Online = (() => {
   // the other players take over as host if the host has been gone for GRACE.
   function watch() {
     if (!uid || !meta) return;
+    // My own presence vanished while I'm still here (another tab or window of this browser closed and took it with it,
+    // or a brief network drop): put it back at once, so nobody thinks I left.
+    if (here && conn && !presence[uid] && Date.now() - lastHello > 2000) { lastHello = Date.now(); hello(); }
     // Safety net: I'm in the running game but not at its table (a missed update): join it.
     const gs = gameInfo && gameInfo.uids && gameInfo.no === meta.gameNo ? gameInfo.uids.indexOf(uid) : -1;
     if (here && gs >= 0 && subs[gs] !== 'left' && meta.appVersion === APP_VERSION && running !== meta.gameNo && !joining && meta.phase === 'play' && $('#play').classList.contains('hidden')) maybeJoin().catch(e => console.error('join', e));
@@ -166,7 +175,7 @@ const Online = (() => {
       for (let a = 0; a < 6; a++) {
         if (gi.kinds[a] !== 'human' || subs[a] || gi.uids[a] === uid || presence[gi.uids[a]]) { delete away[a]; continue; }
         away[a] = away[a] || t;
-        if (t - away[a] >= GRACE) { delete away[a]; Net.set(T + '/subs/' + a, 'gone').catch(() => {}); }
+        if (t - away[a] >= graceFor(gi.uids[a])) { delete away[a]; Net.set(T + '/subs/' + a, 'gone').catch(() => {}); }
       }
       for (const [a, c] of Object.entries(claims)) handOver(+a, c);
       // A player who left on purpose (‹ Home) leaves the table: their seat becomes a bot's for the rest of the game.
@@ -184,12 +193,12 @@ const Online = (() => {
         const st = seats[a];
         if (!st || st.kind !== 'human' || st.uid === uid || presence[st.uid]) { delete seatAway[a]; continue; }
         seatAway[a] = seatAway[a] || t;
-        if (t - seatAway[a] >= GRACE) { delete seatAway[a]; Net.remove(T + '/seats/' + a).catch(() => {}); }
+        if (t - seatAway[a] >= graceFor(st.uid)) { delete seatAway[a]; Net.remove(T + '/seats/' + a).catch(() => {}); }
       }
     }
     if (meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
       hostAway = hostAway || t;
-      if (t - hostAway < GRACE) return;
+      if (t - hostAway < graceFor(meta.hostUid)) return;
       // The first seated player who is here takes over (in the running game: the first one playing).
       const here = [0, 1, 2, 3, 4, 5].map(a => playing ? { kind: gi.kinds[a], uid: gi.uids[a] } : seats[a]).filter(s => s && s.kind === 'human' && presence[s.uid] && !(playing && subs[[0, 1, 2, 3, 4, 5].find(a => gi.uids[a] === s.uid)] === 'left'));
       if (here.length && here[0].uid === uid) { hostAway = 0; takeHost(meta.hostUid); }
@@ -198,7 +207,10 @@ const Online = (() => {
     if (playing && (amHost() || !presence[meta.hostUid])) {
       const active = [0, 1, 2, 3, 4, 5].some(a => gi.kinds[a] === 'human' && !subs[a] && presence[gi.uids[a]] && presence[gi.uids[a]].ver === meta.appVersion && !(a === seatOf(uid) && $('#play').classList.contains('hidden')));
       if (active) emptySince = 0;
-      else { emptySince = emptySince || t; if (t - emptySince >= GRACE) { emptySince = 0; endGame(false); } }
+      else {
+        const g2 = Math.max(GRACE, ...[0, 1, 2, 3, 4, 5].filter(a => gi.kinds[a] === 'human').map(a => graceFor(gi.uids[a])));
+        emptySince = emptySince || t; if (t - emptySince >= g2) { emptySince = 0; endGame(false); }
+      }
     } else emptySince = 0;
   }
   // The host leaves a running game: hand the host's job straight to another player who is here (no waiting for GRACE);
@@ -414,6 +426,8 @@ const Online = (() => {
     isBot: s => gm.kinds[ab(s)] === 'bot' || !!subs[ab(s)],
     // The next move is already in the log (rejoining / new host): play.js takes it from there, at full speed.
     catching: () => !!(log[n] && log[n].g === gm.no),
+    // Joining a game that's already under way (or seen here before): don't shuffle and deal the cards again.
+    skipDeal() { const r = dealtNo === gm.no || log.some(e => e && e.g === gm.no); dealtNo = gm.no; return r; },
     // The name on a seat: "🤖 for Ann" while a bot plays for a player who is away.
     label: s => { const a = ab(s); return gm.kinds[a] === 'bot' ? gm.names[a] : subs[a] ? '🤖 for ' + gm.names[a] : gm.names[a]; },
     // My own move (already applied on this phone).

@@ -338,6 +338,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.16 (Vincent: a player named like a bot means that bot doesn't play): online.js `startGame` drops bots whose name matches
   a seated player's (case-insensitive, `lc`) from the draw and replaces a seated bot that clashes; `toBot` also skips player names.
   Test /tmp/t/name.js (Ben named "maz", Maz bot seated -> replaced, never two Maz), 0 errors.
+- v3.17 (Vincent: a bot passed his bid after he only looked at another app; also "left" when he hadn't switched apps; rejoin
+  re-dealt the cards): online.js presence carries `away` (document.hidden, updated on visibilitychange); a seat whose last presence
+  was away gets AWAY_GRACE (180 s, `?away=` in tests) instead of GRACE before a 'gone' sub / seat freeing / host takeover (`graceFor`).
+  `watch()` re-writes my presence if it vanished while connected (another tab of the same browser closing removes it via onDisconnect,
+  or a brief drop). `api.skipDeal()`: play.js skips the shuffle + deal animation when this game was already dealt on this phone or
+  the log has moves. Tests /tmp/t/away.js (2nd tab closes -> presence restored, no sub; hidden + offline 8 s -> no sub, 16 s -> sub), hostleave.js.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

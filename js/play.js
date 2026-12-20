@@ -661,10 +661,12 @@ const PlayMode = (() => {
     setTitle(); updateSeats(); setCenter(null);
     for (let s = 0; s < 6; s++) { const c = $('#cnt' + s); if (c) c.textContent = s ? '0' : ''; }
     setControls([]);
-    await shuffleAnimation(ep);
-    if (!alive(ep)) return;
-    await dealAnimation(ep);
-    if (!alive(ep)) return;
+    if (!(net && net.skipDeal && net.skipDeal())) { // online rejoin: the cards were dealt already
+      await shuffleAnimation(ep);
+      if (!alive(ep)) return;
+      await dealAnimation(ep);
+      if (!alive(ep)) return;
+    }
     liveDealt = true;
     renderHand(true);
     updateSeats();
