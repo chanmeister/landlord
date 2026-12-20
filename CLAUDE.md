@@ -510,6 +510,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   lead (outIfLead 0.62) on the "Aggressive gamble" (bet teammate Nick covers, coverChance 0.32 vs bar 0.31); Chucky went out next.
   ai.js: the gamble bar rises by 0.5 x max(0, holdT - nearThr), so a likely finisher gets defended; Jono now bombs. bottest case
   added (20). Sims 300 seeds 7/11: 0 illegal/errors, teammate bombs not out 5/7 -> 5/7, seed 11 identical, seed 7 landlords ~same.
+- v3.45 (bug reports g59, g2): (1) g59, Vincent (bidder, bid 7) led a K on 7 cards; Chucky (2 2 A) and Brenda (2 2 2) passed on
+  the part 29 "leave it to a teammate later" read because Nick could likely beat a K (he played an A). ai.js: the teammate's
+  coverChance is now judged against my stopper one rank lower (my 2 -> they need a 2/joker), not the target, so both defend with a 2.
+  2 bottest cases (22 pass). Sims 300 seeds 7/11 look-ahead off old/new: 0 illegal/errors, teammate bombs not out 5/7 -> 5/5,
+  landlords at bid 3+ 49.8 -> 48.8% / 49.5 -> 50.2%. (2) g2 replay blink: a played combo's flyers each removed themselves as they
+  landed (delay i*30), so the covered trick showed through for ~110 ms before setCenter. ui.js `fly({hold})` resolves with the
+  element; play.js `animatePlay` removes all flyers after setCenter (live games too). Test /tmp/blink.js (Playwright, step 121 ->
+  Forward, rAF poll: old 7 frames with some flyers gone, new 0).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

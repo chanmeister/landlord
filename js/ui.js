@@ -184,7 +184,7 @@ const UI = (() => {
   function localPoint(x, y) { const a = appRect(), k = zk(a); return rotated() ? { x: y - a.top, y: a.right - x } : { x: (x - a.left) / k, y: (y - a.top) / k }; }
 
   // Animate a card from one (screen) rect to another. Returns promise.
-  function fly(card, from, to, { dur = 380, delay = 0, faceDown = false, size = 'md', flipAt = null, rotate = 0 } = {}) {
+  function fly(card, from, to, { dur = 380, delay = 0, faceDown = false, size = 'md', flipAt = null, rotate = 0, hold = false } = {}) {
     return new Promise(res => {
       const el = cardEl(card, size + ' flyer', faceDown);
       $('#app').append(el);
@@ -197,7 +197,7 @@ const UI = (() => {
         { transform: `translate(0,0) rotate(${rotate}deg) scale(1)`, opacity: 1 },
         { transform: `translate(${tx - fx}px,${ty - fy}px) rotate(0deg) scale(1)`, opacity: 1 },
       ], { duration: dur, delay, easing: 'cubic-bezier(.25,.8,.3,1)', fill: 'forwards' });
-      anim.onfinish = () => { el.remove(); res(); };
+      anim.onfinish = () => { if (hold) res(el); else { el.remove(); res(); } }; // hold: the caller removes it
       setTimeout(() => { el.style.opacity = 1; }, delay);
     });
   }

@@ -1109,10 +1109,12 @@ const PlayMode = (() => {
       const el = fromHand ? $(`#hand > .card[data-id="${c.id}"]`) : null;
       const fr = el ? el.getBoundingClientRect() : from;
       if (el) el.style.visibility = 'hidden';
-      return fly(c, fr, tos[i] || centerRect(), { size: 'md', dur: 360, delay: i * 30 });
+      // hold: a card that lands first stays until the last one does (else the trick it covers blinks through).
+      return fly(c, fr, tos[i] || centerRect(), { size: 'md', dur: 360, delay: i * 30, hold: true });
     });
-    await Promise.all(flights);
+    const landed = await Promise.all(flights);
     setCenter(combo, s);
+    landed.forEach(e => e.remove());
     if (s !== 0) comboBubble(s, combo);
     if (fromHand) renderHand();
     if (combo.type === 'bomb' || combo.type === 'jokerbomb') {

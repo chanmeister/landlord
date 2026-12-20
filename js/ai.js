@@ -1105,7 +1105,11 @@ const AI = (() => {
       // spending a bomb or a 2/joker.
       if (!finishers.length && ctx.counts[lastSeat] >= 3 && (pick.b || pick.c.key[0] >= 15)) {
         const mateLater = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] >= target.n);
-        if (mateLater != null && (race || holdT < 0.6) && coverChance(mateLater, target) >= 0.6 - 0.15 * aggr) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
+        // g59 (Vincent): the teammate must be likely to cover about as high as my stopper, not just beat the lead
+        // (Nick's A on a K lets the landlord in with any 2/joker). Judge their cover against my pick one rank lower.
+        const lower = E.classify(pick.c.cards.map((c, i) => ({ id: -1 - i, p: c.p > 3 ? c.p - 1 : c.p })));
+        const bar = lower && E.beats(lower, target) ? lower : target;
+        if (mateLater != null && (race || holdT < 0.6) && coverChance(mateLater, bar) >= 0.6 - 0.15 * aggr) return { play: null, why: `An opponent on ${ctx.counts[lastSeat]} cards could finish from the lead, but a teammate plays after you on this trick: leave it to them and keep your ${pick.b ? 'bomb' : 'top cards'}.` };
       }
       const n = oppHolds ? ctx.counts[lastSeat] : ctx.counts[finishers[0]];
       const evenIf = !pick.b && pick.cost <= baseCost + 0.3 ? '' : ', even if it breaks up your hand';

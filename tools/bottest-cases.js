@@ -81,5 +81,9 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     // Guard for v3.43: the same farmer doesn't shed over a teammate who looks like they're racing (v2.02 above) ...
     // ... and never spends a 2 or a joker to "shed".
     { name: 'g55 Jono keeps his 2 and joker', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 2), expect: { test: c => !c || c.cards.every(x => x.p < 15) } },
+    // ---- v3.45 (g59): the bidder (bid 7, 6 cards after) leads a K; Chucky and Brenda defend with a 2 instead of leaving
+    // it to Nick, whose likely cover (an A) still lets the landlord in with any 2/joker.
+    { name: 'g59 Chucky defends the K with a 2', ctx: () => fromCode(R + '2026-12-20-g59-p0-8f7fg.txt', 61), expect: { play: '2' } },
+    { name: 'g59 Brenda defends the K with a 2', ctx: () => fromCode(R + '2026-12-20-g59-p0-8f7fg.txt', 64), expect: { play: '2' } },
   ];
 };
