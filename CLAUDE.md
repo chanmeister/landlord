@@ -35,7 +35,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | history.js | Saved games, game codes (`LL2-…`, old `LL1-…` still load), summary replay viewer. |
 | app.js | Home screen, ⚙ Options, Bots menu. |
 | net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
-| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. Part C (v3.27): `scores`, watchers (`watchingNow`), sets of 3. |
+| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. Part C (v3.27): `scores`, watchers (`watchingNow`), sets of 3 (`meta.set`, v3.29: seats fixed per set). |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
 | backup.js | Export/Import of all saved data. |
 
@@ -418,6 +418,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.28 (Vincent): the two watcher bugs above. online.js `liveGame` also updates gmNames[0] while `watchingNow`; play.js
   `updateSeats` relabels #meWho's name span from `net.label(0)` for a watcher; `announce` says "X announces" for a watcher's seat 0.
   mptest 1, 2, 5, 13, 34, 36-47 pass.
+- v3.29 (Vincent: partners stay the same for a set of 3; 🏆 showed nothing; "Set 9 is done" but where; false "host is on 3.27"):
+  online.js `meta.set` {no, start}: `startGame` shuffles seats only when a set starts (no set yet, or 3 games since start), so
+  opposite-seat partners stay for 3 games; `setNow()`/`setDone()` replace gameNo % 3; Reset scores clears meta.set (back to set 1).
+  scores also keep `sets` {sN: {key: pts}} + `set`; lobby shows Last / Set N / Total, 🏆 at the table (`scoreTable(true)`) a column
+  per set. A refused scores read/write (rules not pasted since v3.27) shows a warning in the scoreboard (`scoresErr`).
+  Version: `stampVersion` on an updated host ends a running game from an older version (it can't go on); `hostStale` and the
+  lobby warning use the host's presence ver, not meta.appVersion. mptest 36 (sets + set scores) and 37 (old game ends, no false warning).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

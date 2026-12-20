@@ -53,7 +53,7 @@ const Online = (() => {
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; for (const [u, p] of Object.entries(presence)) wasAway[u] = !!(p && p.away); render(); }));
       offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); if (running && gm) PlayMode.seatsChanged(); }));
       offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); poke(); maybeJoin().catch(e => console.error('join', e)); }));
-      offs.push(Net.on(T + '/scores', x => { scores = x; render(); }));
+      offs.push(Net.on(T + '/scores', x => { scores = x; if (scoresErr === 'read') scoresErr = ''; render(); }, e => { console.error('scores read', e); if (permErr(e)) { scoresErr = 'read'; render(); } }));
       offs.push(Net.onConnected(c => { conn = c; if (c && here) hello(); }));
       tick = setInterval(watch, 1000);
     }
@@ -67,39 +67,55 @@ const Online = (() => {
   let wantWatch = false, watchingNow = false;
   // Part C: the table's running scores, the same on every phone: scores {game: last game counted, p: {key: {name, bot, pts, games}}, last: {key: points}}.
   // The host adds each finished game once (a transaction keyed by the game number, so a new host can't count it twice).
-  let scores = null;
+  let scores = null, scoresErr = '';
+  // Sets of 3 games (house rule, v3.29): meta.set = {no, start} = the set number and its first game number. Seats (so the
+  // partners, who sit opposite) are shuffled only when a set starts and stay put for its 3 games. Reset scores starts again at set 1.
+  const setNow = () => { const st = meta && meta.set; return st && meta.gameNo >= st.start ? { no: st.no, k: meta.gameNo - st.start + 1 } : null; };
+  const setDone = () => { const st = setNow(); return !!(st && st.k >= 3 && meta.phase !== 'play'); };
+  const permErr = e => /permission/i.test(String(e && (e.code || e.message || e)));
   const scoreKey = (name, bot) => (bot ? 'b_' : 'p_') + String(name || 'Guest').toLowerCase().replace(/[.#$\[\]\/]/g, '_');
   function addScores(g) {
-    const no = gm.no, rows = [0, 1, 2, 3, 4, 5].map(a => ({ name: gm.names[a], bot: gm.kinds[a] === 'bot', pts: g.scores[v(a)] || 0 }));
+    const no = gm.no, sk = 's' + ((meta && meta.set && meta.set.no) || 0), rows = [0, 1, 2, 3, 4, 5].map(a => ({ name: gm.names[a], bot: gm.kinds[a] === 'bot', pts: g.scores[v(a)] || 0 }));
     return Net.txn(T + '/scores', cur => {
       cur = cur || {};
       if (cur.game === no) return undefined; // already counted
-      const p = { ...(cur.p || {}) }, last = {};
+      const p = { ...(cur.p || {}) }, last = {}, sets = { ...(cur.sets || {}) }, sp = { ...(sets[sk] || {}) };
       for (const r of rows) {
         const k = scoreKey(r.name, r.bot), o = p[k] || { name: r.name, bot: r.bot, pts: 0, games: 0 };
         p[k] = { name: r.name, bot: r.bot, pts: o.pts + r.pts, games: o.games + 1 };
         last[k] = (last[k] || 0) + r.pts;
+        sp[k] = (sp[k] || 0) + r.pts;
       }
-      return { game: no, p, last };
-    }).catch(e => console.error('scores', e));
+      sets[sk] = sp;
+      return { game: no, p, last, sets, set: sk };
+    }).then(() => { if (scoresErr) { scoresErr = ''; render(); } }).catch(e => { console.error('scores', e); scoresErr = permErr(e) ? 'write' : ''; render(); });
   }
-  // The scoreboard (lobby, and 🏆 at the table): players and bots by total, 🤖 for bots, last game's points.
-  function scoreTable() {
-    const p = (scores && scores.p) || {}, last = (scores && scores.last) || {};
+  // The scoreboard (lobby, and 🏆 at the table): players and bots by total, 🤖 for bots, last game's points, this set's points.
+  // full (🏆 at the table): a column for every set so far.
+  function scoreTable(full) {
+    const p = (scores && scores.p) || {}, last = (scores && scores.last) || {}, sets = (scores && scores.sets) || {};
+    const err = scoresErr ? h('div', { class: 'ol-warn' }, 'The table scores can\'t be ' + (scoresErr === 'read' ? 'read' : 'saved') +
+      ': the database rules in the Firebase console are out of date. Paste tools/firebase/database.rules.json into Realtime Database › Rules and Publish.') : null;
     const rows = Object.entries(p).sort((a, b) => b[1].pts - a[1].pts || a[1].name.localeCompare(b[1].name));
-    if (!rows.length) return h('div', { class: 'ol-sub' }, 'No games finished yet.');
+    if (!rows.length) return h('div', {}, err, h('div', { class: 'ol-sub' }, 'No games finished yet.'));
     const cls = x => 'n ' + (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
-    return h('table', { class: 'scores ol-scores' },
-      h('tr', {}, h('th', {}, ''), h('th', {}, 'Games'), h('th', {}, 'Last'), h('th', {}, 'Total')),
+    const sn = k => +k.slice(1);
+    const keys = Object.keys(sets).filter(k => sn(k) > 0).sort((a, b) => sn(a) - sn(b));
+    const cols = full ? keys : keys.filter(k => k === scores.set);
+    const pts = x => x == null ? '' : (x > 0 ? '+' : '') + x;
+    return h('div', { class: 'ol-scorewrap' }, err, h('table', { class: 'scores ol-scores' },
+      h('tr', {}, h('th', {}, ''), h('th', {}, 'Games'), h('th', {}, 'Last'), ...cols.map(k => h('th', {}, 'Set ' + sn(k))), h('th', {}, 'Total')),
       ...rows.map(([k, r]) => h('tr', {},
         h('td', {}, (r.bot ? '🤖 ' : '👤 ') + r.name, r.bot ? h('small', {}, ' bot') : null),
         h('td', {}, String(r.games)),
-        h('td', { class: cls(last[k] || 0) }, k in last ? (last[k] > 0 ? '+' : '') + last[k] : ''),
-        h('td', { class: cls(r.pts) }, String(r.pts)))));
+        h('td', { class: cls(last[k] || 0) }, k in last ? pts(last[k]) : ''),
+        ...cols.map(c => h('td', { class: cls(sets[c][k] || 0) }, pts(sets[c][k]))),
+        h('td', { class: cls(r.pts) }, String(r.pts))))));
   }
   async function resetScores() {
     if (!amHost() || !meta || meta.phase === 'play') return;
     if (!(await confirm('Reset the table scores?', 'Everyone\'s running scores at this table go back to 0.', 'Reset'))) return;
+    Net.update(T + '/meta', { set: null }).catch(() => {});
     Net.remove(T + '/scores').then(() => toast('Scores reset')).catch(e => { console.error('reset', e); toast('Couldn\'t reset the scores'); });
   }
   const hello = () => Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION, away: document.hidden || null }).catch(() => {});
@@ -124,7 +140,13 @@ const Online = (() => {
   }
 
   // The table's version is the host's: a host on a newer app restamps it between games (a table opened on an older app kept its old number).
-  function stampVersion() { if (amHost() && meta.phase !== 'play' && meta.appVersion !== APP_VERSION) Net.update(T + '/meta', { appVersion: APP_VERSION }).catch(() => {}); }
+  function stampVersion() {
+    if (!amHost() || !meta || meta.appVersion === APP_VERSION) return;
+    // The host updated during a game: that game was started on the old version and can't go on, so end it (nobody scores).
+    if (meta.phase === 'play') { if (!stamping && newer(APP_VERSION, meta.appVersion || '0')) { stamping = true; toast(`The game started on version ${meta.appVersion} was ended: start a new one`, 6000); endGame(false).finally(() => { stamping = false; }); } return; }
+    Net.update(T + '/meta', { appVersion: APP_VERSION }).catch(() => {});
+  }
+  let stamping = false;
   async function setName(nm) {
     nm = nm.trim().slice(0, 14);
     Store.set('myName', nm);
@@ -165,7 +187,7 @@ const Online = (() => {
   function kicked() {
     const now = seatOf(uid), was = mySeat;
     mySeat = now;
-    if (was >= 0 && now < 0 && meta && meta.phase !== 'play' && Date.now() - standing > 3000 && here) toast(meta.gameNo > 0 && meta.gameNo % 3 === 0
+    if (was >= 0 && now < 0 && meta && meta.phase !== 'play' && Date.now() - standing > 3000 && here) toast(setDone()
       ? 'You sit out the next set so someone waiting can play. Watch the game, or sit down again when a seat is free.'
       : 'The host took you off your seat. Tap Sit here to sit down again.', 6000);
   }
@@ -322,7 +344,7 @@ const Online = (() => {
   function hostStale() {
     if (!meta || !meta.hostUid || amHost()) return false;
     const p = presence[meta.hostUid];
-    return !p || newer(APP_VERSION, p.ver || '0') || newer(APP_VERSION, meta.appVersion || '0');
+    return !p || newer(APP_VERSION, p.ver || '0'); // (a present host on my version stamps the table's version itself)
   }
   async function takeTable() {
     const busy = meta && meta.phase === 'play';
@@ -376,13 +398,15 @@ const Online = (() => {
     const busy = phase === 'play';
     // A table version only matters while its host is here or a game runs (a host who went Home isn't hosting any more).
     const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost() && (hostHere || phase === 'play');
+    // The host is here on my version but the table (or its running game) still says an older one: the host ends/restamps it.
+    const hostVer = hostHere && hostHere.ver, oldGame = verBad && hostVer === APP_VERSION;
     const inGame = busy && gameInfo && gameInfo.uids && gameInfo.uids.includes(uid);
     const canClaim = busy && !inGame && !verBad && gameInfo && gameInfo.no === meta.gameNo;
     // Games come in sets of 3 (house rule); after a set the host chooses who sits out when more people want to play (Vincent, part C).
-    const setOf = no => Math.ceil(no / 3), inSet = no => (no - 1) % 3 + 1;
-    const setTxt = no => ` · set ${setOf(no)}, game ${inSet(no)} of 3`;
-    const status = !meta ? 'Opening the table…' : busy ? `Game ${meta.gameNo} in progress${setTxt(meta.gameNo)}` : meta.gameNo ? `Between games (game ${meta.gameNo} finished${meta.gameNo % 3 ? setTxt(meta.gameNo) : `, set ${setOf(meta.gameNo)} done`})` : 'Waiting for players';
-    const setEnd = !busy && meta && meta.gameNo > 0 && meta.gameNo % 3 === 0;
+    const st = setNow(), setEnd = setDone();
+    const setTxt = st ? (setEnd ? `set ${st.no} done` : `set ${st.no}, game ${st.k} of 3`) : '';
+    const status = !meta ? 'Opening the table…' : busy ? (st ? `Set ${st.no}, game ${st.k} of 3 in progress` : `Game in progress`)
+      : meta.gameNo ? `Between games${setTxt ? ' (' + setTxt + ')' : ''}` + (st && !setEnd ? ': same seats and partners until the set ends' : '') : 'Waiting for players';
     const seatEl = i => {
       const s = seats[i], me = s && s.uid === uid, bot = s && s.kind === 'bot';
       const online = s && !bot && presence[s.uid], sub = busy && s && !bot && subs[i];
@@ -403,7 +427,13 @@ const Online = (() => {
     scr.append(...[
       h('div', { class: 'ol-top' }, h('button', { class: 'btn sm ghost', onclick: close }, '‹ Home'), h('b', {}, '🌐 Online table')),
       h('div', { class: 'ol-status' }, status),
-      verBad ? h('div', { class: 'ol-warn' }, newer(APP_VERSION, meta.appVersion)
+      verBad ? h('div', { class: 'ol-warn' }, oldGame
+        ? (busy ? `This game was started on version ${meta.appVersion}, before the update, so it can't go on. The host ends it and starts a new one.` : `The host has updated to ${APP_VERSION} too: wait a moment.`)
+        : hostVer && newer(APP_VERSION, hostVer)
+        ? `The host has an older version (${hostVer}; you have ${APP_VERSION}). They need to close and reopen the app to update before you can play.`
+        : newer(APP_VERSION, meta.appVersion) && !hostVer
+        ? `This game was started on version ${meta.appVersion}; you have ${APP_VERSION}. It can't go on: end it and start a new one.`
+        : newer(APP_VERSION, meta.appVersion)
         ? `The host has an older version (${meta.appVersion}; you have ${APP_VERSION}). They need to close and reopen the app to update before you can play.`
         : `This table runs version ${meta.appVersion}; you have ${APP_VERSION}. Update before playing.`) : null,
       verBad && newer(meta.appVersion, APP_VERSION) ? h('button', { class: 'btn gold', onclick: updateNow }, '⟳ Update now') : null,
@@ -411,8 +441,8 @@ const Online = (() => {
       h('div', { class: 'ol-seats' }, [0, 1, 2, 3, 4, 5].map(seatEl)),
       h('div', { class: 'ol-watch' }, watching.length ? '👀 Watching: ' + watching.join(', ') : ''),
       setEnd && watching.length ? h('div', { class: 'ol-warn ol-set' }, amHost()
-        ? `Set ${setOf(meta.gameNo)} is done and ${watching.length === 1 ? watching[0] + ' is' : watching.length + ' people are'} waiting to play. Tap Sit out on the players who give up their seat (Stand up for yourself), then the people waiting can sit down.`
-        : `Set ${setOf(meta.gameNo)} is done. The host chooses who sits out so the people waiting can play.`) : null,
+        ? `Set ${st.no} is done (see the Set ${st.no} column in the scores) and ${watching.length === 1 ? watching[0] + ' is' : watching.length + ' people are'} waiting to play. Tap Sit out on the players who give up their seat (Stand up for yourself), then the people waiting can sit down.`
+        : `Set ${st.no} is done (see the Set ${st.no} column in the scores). The host chooses who sits out so the people waiting can play.`) : null,
       h('div', { class: 'ol-actions' },
         inGame && !verBad && meta.appVersion === APP_VERSION ? h('button', { class: 'btn gold', onclick: rejoin }, '↩ Back to the game') : null,
         busy && meta.appVersion !== APP_VERSION ? h('div', { class: 'ol-sub' }, `This game was started on version ${meta.appVersion}, so it can't go on: end it and start a new one.`) : null,
@@ -450,11 +480,14 @@ const Online = (() => {
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const st = {};
     for (let i = 0; i < 6; i++) st[i] = (!gone(i) && !clash(i) && seats[i]) || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
-    // Vincent (v3.22): everyone at the table (players and bots) gets a random seat each game.
+    // Vincent (v3.22, v3.29): everyone at the table (players and bots) gets a random seat when a set of 3 starts; the seats,
+    // so the partners (opposite seats), stay the same for the set's 3 games. Someone joining mid-set takes the seat they sat in.
+    const no = (meta.gameNo || 0) + 1, prevSet = meta.set, newSet = !prevSet || !(no > prevSet.start && no - prevSet.start < 3);
+    const set = newSet ? { no: ((prevSet && prevSet.no) || 0) + 1, start: no } : prevSet;
     const vals = [0, 1, 2, 3, 4, 5].map(i => st[i]);
-    for (let i = 5; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
+    if (newSet) for (let i = 5; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
     vals.forEach((x, i) => { st[i] = x; });
-    const no = (meta.gameNo || 0) + 1, dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
+    const dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
     my = vals.findIndex(x => x.kind === 'human' && x.uid === uid);
     hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;
     const up = {};
@@ -462,7 +495,7 @@ const Online = (() => {
     up.secret = { no, hands: [0, 1, 2, 3, 4, 5].map(i => ids(hostG.hands[v(i)])), kitty: ids(hostG.kitty) };
     up.log = null; up.subs = null; up.claims = null;
     up.game = { no, dir, fb, names: [0, 1, 2, 3, 4, 5].map(i => st[i].name), kinds: [0, 1, 2, 3, 4, 5].map(i => st[i].kind), uids: [0, 1, 2, 3, 4, 5].map(i => st[i].uid || ''), bots: [0, 1, 2, 3, 4, 5].map(i => st[i].kind === 'bot' ? st[i].bot : -1) };
-    up.meta = { ...meta, phase: 'play', gameNo: no, appVersion: APP_VERSION, hostUid: uid, ended: null };
+    up.meta = { ...meta, set, phase: 'play', gameNo: no, appVersion: APP_VERSION, hostUid: uid, ended: null };
     await Net.update(T, up).catch(e => {
       // The server refused it (Firebase showed it here first, so this phone may already be at the table): back to the lobby.
       console.error('startGame', e);

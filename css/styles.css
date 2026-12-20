@@ -435,3 +435,4 @@ table.ol-scores td,table.ol-scores th{padding:5px 6px}
 table.ol-scores th{font-size:11px;opacity:.7;font-weight:600;text-align:right}
 table.ol-scores td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 table.ol-scores small{opacity:.6}
+.ol-scorewrap{overflow-x:auto;max-width:100%}

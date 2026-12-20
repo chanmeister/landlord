@@ -556,6 +556,7 @@ module.exports = [
     await ps[0].clickText('.ol-board button', /^Reset scores$/);
     await ps[0].confirmModal(/^Reset$/);
     await t.waitFor(async () => !(await db.get('scores')), 5000, 'scores reset');
+    t.ok(!(await meta()).set, 'reset scores starts the sets again');
   }],
 
   ['a watcher watches the game live with every hand face down, then goes back to the lobby', async t => {
@@ -581,9 +582,9 @@ module.exports = [
   ['end of a set of 3 with someone waiting: the host chooses who sits out', async t => {
     const ps = await table(t, ['Ann', 'Ben']);
     const w = await t.phone('Wes').open();
-    await db.patch('meta', { gameNo: 2 }); // the next game is game 3, the last of set 1
+    await db.patch('meta', { gameNo: 2, set: { no: 1, start: 1 } }); // the next game is game 3, the last of set 1
     await startAll(t, ps);
-    t.ok(/set 1, game 3 of 3/.test(await w.lobbyText()), 'lobby shows the set');
+    t.ok(/set 1, game 3 of 3/i.test(await w.lobbyText()), 'lobby shows the set');
     await t.gameEnds(ps);
     await ps[0].clickText('.actions button', /^Home$/, 5000);
     await t.waitFor(async () => /Set 1 is done/.test(await ps[0].lobbyText()), 10000, 'host told the set is done');
@@ -596,6 +597,43 @@ module.exports = [
     await t.waitFor(async () => (await ps[1].toasts()).some(x => /sit out the next set/.test(x)), 5000, 'Ben told he sits out');
     await w.sit(sb);
     t.ok((await db.get('seats/' + sb)).name === 'Wes', 'Wes sits down');
+  }],
+
+  // ---- v3.29 (Vincent): seats (so partners) stay the same for a set of 3 games; set scores; an old-version game ends ----
+  ['a set of 3 keeps the same seats and partners, the next set reshuffles; scores per set', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    await startAll(t, ps);
+    const g1 = await game();
+    t.ok(JSON.stringify((await meta()).set) === JSON.stringify({ no: 1, start: 1 }), 'game 1 starts set 1: ' + JSON.stringify((await meta()).set));
+    await t.gameEnds(ps);
+    const sc = await t.waitFor(async () => { const x = await db.get('scores'); return x && x.game === 1 && x; }, 10000, 'scores for game 1');
+    t.ok(sc.set === 's1' && Object.keys(sc.sets.s1).length === 6, 'set 1 column has 6 names: ' + JSON.stringify(sc.sets));
+    await ps[0].clickText('.modal button', /^Next game$/, 15000);
+    await t.waitFor(async () => (await game() || {}).no === 2 && (await meta()).phase === 'play', 10000, 'game 2 starts');
+    const g2 = await game();
+    t.ok(g2.names.join() === g1.names.join() && g2.uids.join() === g1.uids.join(), 'same seats in game 2: ' + g1.names + ' / ' + g2.names);
+    await t.gameEnds(ps);
+    await t.waitFor(async () => { const x = await db.get('scores'); return x && x.game === 2; }, 10000, 'scores for game 2');
+    const sc2 = await db.get('scores'), ann = Object.entries(sc2.p).find(([, r]) => r.name === 'Ann');
+    t.ok(sc2.sets.s1[ann[0]] === ann[1].pts, 'Ann set 1 = total after 2 games: ' + sc2.sets.s1[ann[0]] + ' / ' + ann[1].pts);
+    const full = await ps[1].ev(() => { document.querySelector('#play [aria-label="Scores"]').click(); const m = [...document.querySelectorAll('.modal')].pop(); return m ? m.innerText : ''; });
+    t.ok(/Set 1/.test(full) && /Ann/.test(full), 'scores button shows the table with a Set 1 column: ' + full.slice(0, 120));
+    await ps[1].ev(() => document.querySelectorAll('.modal-bg').forEach(e => e.remove()));
+    await db.patch('meta', { gameNo: 3 }); // pretend game 3 was played: the next game starts set 2
+    await ps[0].clickText('.modal button', /^Next game$/, 15000);
+    await t.waitFor(async () => (await game() || {}).no === 4 && (await meta()).phase === 'play', 10000, 'game 4 starts');
+    t.ok(JSON.stringify((await meta()).set) === JSON.stringify({ no: 2, start: 4 }), 'game 4 starts set 2: ' + JSON.stringify((await meta()).set));
+    await t.gameEnds(ps);
+  }],
+
+  ['a game started on an older version ends by itself when the updated host is at the table; no false "host is older" warning', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    await startAll(t, ps);
+    await db.patch('meta', { appVersion: '3.0' }); // as if this game was started before everyone updated
+    await t.waitFor(async () => { const m = await meta(); return m.phase === 'over' && m.appVersion !== '3.0'; }, 10000, 'host ends the old game and restamps the version');
+    for (const p of ps) await t.waitFor(() => p.screen().then(s => s === 'online'), 10000, 'back in the lobby');
+    const txt = await ps[1].lobbyText();
+    t.ok(!/older version/.test(txt) && !/Take over/.test(txt), "Ben isn't told the host is older: " + txt.slice(0, 200));
   }],
 
   /* ---------- Watching: following games, dropping in and out, seats changing under a watcher ---------- */

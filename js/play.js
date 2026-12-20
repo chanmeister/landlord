@@ -1251,7 +1251,7 @@ const PlayMode = (() => {
   }
 
   function scoresModal() {
-    if (net && net.scoreTable) { modal([h('h2', {}, '🏆 Table scores'), net.scoreTable(), h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Running scores at the online table, the same on every phone. 🤖 = bot.')]); return; }
+    if (net && net.scoreTable) { modal([h('h2', {}, '🏆 Table scores'), net.scoreTable(true), h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Running scores at the online table, the same on every phone, with each set of 3 games in its own column. 🤖 = bot.')]); return; }
     const nm = names();
     const totals = seatTotals(nm);
     // Grid: a row per player, a column per round (landlords highlighted), total at the end of each row.
