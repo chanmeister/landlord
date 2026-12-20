@@ -37,7 +37,6 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
 | online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. Part C (v3.27): `scores`, watchers (`watchingNow`), sets of 3 (`meta.set`, v3.29: seats fixed per set). |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
-| backup.js | Export/Import of all saved data. |
 
 ## House rules (in engine.js / game.js)
 2 decks + 4 jokers, 17 cards each, 6 middle cards. Bids 3–7, minimum 3; if everyone passes, the opener wins automatically at 2.
@@ -489,6 +488,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.40 (Vincent): ⚙ Options tidy-up. Hints setting removed (play.js `hintsOn` = always false; the hint code stays in case the
   game is ever monetized). Layout (Auto/Portrait/Landscape) moved under Developer options; `applyPrefs` uses the saved layout only
   while Dev is on (else Auto), and toggling Dev re-applies it. Tested (Playwright): rows with Dev off/on, forced landscape only with Dev on, 0 errors.
+- v3.41 (Vincent: only added for debugging, not needed): ⚙ Options Export/Import removed (js/backup.js deleted, index.html
+  script tag, sw.js FILES; CACHE landlord-v7). Saved data stays in localStorage as before. Tested (Playwright): Options rows, a game starts, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

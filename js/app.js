@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.40';
+const APP_VERSION = '3.41';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -70,7 +70,6 @@ const App = (() => {
         Sfx.setMuted(v); if (!v) Sfx.ding();
         const b = $('#muteBtn'); if (b) b.textContent = v ? '🔇' : '🔊';
       }),
-      ...Backup.rows(),
       h('span', { class: 'sub' }, 'Developer options'),
       seg([[true, 'On'], [false, 'Off']], Dev.on(), v => { Store.set('dev', v); PlayMode.devRefresh(); applyLayout(); }));
     if (Dev.on()) {

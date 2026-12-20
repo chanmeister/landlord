@@ -1,9 +1,9 @@
 /* Landlord offline service worker. Network first (so a new version shows as soon as you're online),
    falling back to the cached copy when offline. Bump CACHE when the file list changes. */
-const CACHE = 'landlord-v6';
+const CACHE = 'landlord-v7';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/engine.js', 'js/ai.js', 'js/game.js', 'js/ui.js', 'js/replay-table.js', 'js/play.js',
-  'js/bots.js', 'js/history.js', 'js/backup.js', 'js/net.js', 'js/online.js', 'js/app.js',
+  'js/bots.js', 'js/history.js', 'js/net.js', 'js/online.js', 'js/app.js',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 
 // Every network fetch carries a unique ?_sw= so no cache on the way (the browser's, or GitHub Pages' CDN, which keeps

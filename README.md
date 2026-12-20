@@ -19,7 +19,6 @@ It's an installable web app that also works offline.
   5 of them are drawn at random each game, or you can choose them. Scores carry over for everyone.
 - **History:** every game is saved. Replay it on the table, or share it as a short game code (`LL3-…`).
 - **Developer options:** see the bots' hands and reasoning, play a saved deal again, undo a trick, force a layout.
-- **Export / Import:** back up all your saved data, or move it to another device.
 
 ## Bot strategy (highlights)
 - Bots read the bidding: a player who passed probably has no bombs, and a big bidder gets extra attention.
