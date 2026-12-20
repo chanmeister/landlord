@@ -154,7 +154,7 @@ const PlayMode = (() => {
     const nm = names();
     for (let s = 1; s < 6; s++) {
       const seat = h('div', { class: 'seat pos' + s + (ctl.has(s) && !rp ? ' ctl' : ''), id: 'seat' + s },
-        h('div', { class: 'avatar', style: `background:${COLORS[s]}`, onclick: () => toggleControl(s) }, nm[s][0], h('div', { class: 'role', id: 'role' + s })),
+        h('div', { class: 'avatar', style: `background:${COLORS[s]}`, onclick: () => net && net.canKick && net.canKick(s) ? net.kick(s) : toggleControl(s) }, nm[s][0], h('div', { class: 'role', id: 'role' + s })),
         h('div', { class: 'name' }, nm[s]),
         h('div', { class: 'count' }, h('i'), h('b', { id: 'cnt' + s }, '0')));
       const b = h('div', { class: 'bubble bpos' + s, id: 'bub' + s });

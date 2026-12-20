@@ -55,7 +55,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
-- Multiplayer: `tools/mptest/` (see its README): 31 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 32 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -386,6 +386,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   server commits, so the first listen was refused and dropped); the `secret` read retries up to 10 s; `watch()` calls `bumped()`
   when not joining (a 'gone' sub that arrived mid-join left the returning old host replaced by a bot). mptest 16 passes 4/4;
   13, 14, 17, 18 pass. run.js's rules check fails on an EMPTY table (secret rule null === null): set table/meta/hostUid first.
+- v3.26 (Vincent: kick during a game too): the host taps a player's avatar at the table (play.js avatar onclick -> `net.canKick(s)`
+  ? `net.kick(s)` : toggleControl) -> confirm -> online.js `toBot(a)` (same as a player who left). The kicked phone's `liveGame()`
+  sees its uid gone from game.uids while at the table -> stops, back to the lobby, toast. They can "Take this seat" on a bot again.
+  mptest scenario 32.
 - Test suite (20 Dec, no app change): tools/mptest, 30 multiplayer scenarios (full tables, watchers + claims, drop/reload/away/
   2nd tab, leave + take back, host leaves mid-bid / at the middle cards / drops / changes twice, adopt, Take over, versions, End game,
   auto-end, name clash, seat races). Found: (1) the emulator applied the rules only to `demo-landlord-default-rtdb`, so every earlier

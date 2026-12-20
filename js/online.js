@@ -176,6 +176,11 @@ const Online = (() => {
     gm.kinds = x.kinds; gm.uids = x.uids; gm.names = x.names;
     if (gmNames) for (let k = 1; k < 6; k++) gmNames[k] = x.names[ab(k)];
     if (running === x.no) PlayMode.seatsChanged();
+    // The host kicked me mid-game (my seat is a bot's now): back to the lobby.
+    if (running === x.no && !isHost && uid && !x.uids.includes(uid) && !$('#play').classList.contains('hidden')) {
+      PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; open();
+      toast('The host took you off the table. A bot plays your hand for the rest of this game.', 6000);
+    }
   }
   // Every second: the host puts bots in for players who have been gone for GRACE and hands out claimed seats;
   // the other players take over as host if the host has been gone for GRACE.
@@ -482,6 +487,14 @@ const Online = (() => {
     // Joining a game that's already under way (or seen here before): don't shuffle and deal the cards again.
     skipDeal() { const r = dealtNo === gm.no || log.some(e => e && e.g === gm.no); dealtNo = gm.no; return r; },
     // The name on a seat: "🤖 for Ann" while a bot plays for a player who is away.
+    // The host can kick another player during the game: a bot plays their hand from now on (v3.25).
+    canKick: s => isHost && !!gm && !!meta && meta.phase === 'play' && gm.kinds[ab(s)] === 'human' && gm.uids[ab(s)] !== uid,
+    async kick(s) {
+      const a = ab(s), nm = gm.names[a], u = gm.uids[a];
+      if (!(await confirm('Kick ' + nm + '?', 'A bot plays ' + nm + '\'s hand for the rest of this game, and ' + nm + ' goes back to the lobby.', 'Kick'))) return;
+      if (!api.canKick(s) || gm.uids[a] !== u) return;
+      await toBot(a); toast(nm + ' was kicked: a bot plays their hand');
+    },
     label: s => { const a = ab(s); return gm.kinds[a] === 'bot' ? gm.names[a] : subs[a] ? '🤖 for ' + gm.names[a] : gm.names[a]; },
     // My own move (already applied on this phone).
     mine(t, val) {

@@ -489,4 +489,22 @@ module.exports = [
     await sleep(800);
     t.ok(!(await c.toasts()).slice(n0).some(x => /took you off/.test(x)), 'no kick toast when standing up');
   }],
+  ['the host kicks a player during a game: a bot plays their hand, they go to the lobby', async t => {
+    const ps = await table(t, ['Ann', 'Ben', 'Cat']); const [a, b, c] = ps;
+    await startAll(t, ps);
+    await waitLog(t, 3);
+    const bs = await seatOf(b);
+    const avatarOf = (p, nm) => p.ev(nm => { const s = [...document.querySelectorAll('#play .seat')].find(e => (e.querySelector('.name') || {}).textContent === nm); if (s) s.querySelector('.avatar').click(); return !!s; }, nm);
+    t.ok(await avatarOf(c, 'Ben'), "Cat taps Ben's avatar");
+    await sleep(500);
+    t.ok(!(await c.ev(() => !!document.querySelector('.modal-bg'))), 'no Kick dialog for a non-host');
+    t.ok(await avatarOf(a, 'Ben'), "Ann (host) taps Ben's avatar");
+    await a.clickText('.modal button', /^Kick$/, 5000);
+    await t.waitFor(async () => (await game()).kinds[bs] === 'bot', 5000, "Ben's seat is a bot's");
+    await t.waitFor(() => b.screen().then(s => s === 'online'), 10000, 'Ben back in the lobby');
+    t.ok((await b.toasts()).some(x => /took you off the table/.test(x)), 'Ben told he was kicked');
+    t.ok(!(await game()).uids.includes(await b.uid()), 'Ben not in the game');
+    t.ok(!(await db.get('seats/' + bs)) || (await db.get('seats/' + bs)).kind === 'bot', "Ben's lobby seat is a bot's");
+    await t.gameEnds([a, c]);
+  }],
 ];
