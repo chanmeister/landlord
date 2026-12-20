@@ -595,7 +595,7 @@ const PlayMode = (() => {
       if (!drag) return;
       if (!drag.moving) {
         if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 9) return;
-        drag.moving = true;
+        drag.moving = true; drag.order0 = custom ? custom.slice() : null; drag.sort0 = Store.get('sortMode');
         // dragging always works on the custom order, starting from whatever is on screen
         // start from exactly what is on screen (covers a fresh deal and newly picked-up cards)
         custom = displayCards().map(c => c.id); Store.set('sortMode', 'custom');
@@ -605,6 +605,10 @@ const PlayMode = (() => {
       const hr = UI.localRect(hand.getBoundingClientRect()), pt = UI.localPoint(e.clientX, e.clientY);
       const x = pt.x - hr.left - drag.ox, y = pt.y - hr.top - drag.oy;
       drag.el.style.left = x + 'px'; drag.el.style.top = y + 'px';
+      // drag a single card up to the middle = play it (only on your turn; a deliberate drag: well above the hand, over the middle)
+      const inZone = overMiddle(pt, hr);
+      if (inZone !== drag.zone) { drag.zone = inZone; $('#center').classList.toggle('dropzone', inZone); drag.el.classList.toggle('toplay', inZone); }
+      if (pt.y < hr.top - 20) return; // off the hand: keep the order as it is
       // nearest slot → move card there in the custom order
       const { pos } = hand._slots;
       let best = 0, bd = 1e9;
@@ -619,7 +623,11 @@ const PlayMode = (() => {
     const end = () => {
       if (!drag) return;
       const d = drag; drag = null;
-      if (d.moving) { d.el.classList.remove('dragging'); layoutHand(true); return; }
+      if (d.moving) {
+        d.el.classList.remove('dragging', 'toplay'); $('#center').classList.remove('dropzone');
+        if (d.zone && dropPlay(d)) return;
+        layoutHand(true); return;
+      }
       sel.has(d.id) ? sel.delete(d.id) : sel.add(d.id);
       d.el.classList.toggle('sel', sel.has(d.id));
       hand.querySelectorAll('.card.hint').forEach(x => x.classList.remove('hint'));
@@ -628,6 +636,26 @@ const PlayMode = (() => {
     hand.addEventListener('pointerup', end);
     hand.addEventListener('pointercancel', end);
     window.addEventListener('resize', () => layoutHand(false));
+  }
+
+  // the middle as a drop target: only on your turn to play, the pointer over the middle area and at least 60px above the hand
+  function overMiddle(pt, hr) {
+    const btn = $('#btnPlay'), c = $('#center');
+    if (!btn || !c || !g || g.phase !== 'play' || g.turn !== 0) return false;
+    if (pt.y > hr.top - 60) return false;
+    const r = UI.localRect(c.getBoundingClientRect());
+    return pt.x >= r.left && pt.x <= r.left + r.width && pt.y >= r.top - 50 && pt.y <= r.top + r.height + 50;
+  }
+  function dropPlay(d) {
+    const btn = $('#btnPlay'), card = g.hands[0].find(c => c.id === d.id);
+    if (!btn || !card) return false;
+    if (d.order0) custom = d.order0; // dragging over the hand on the way up may have moved it: put the rest back
+    if (d.sort0 != null) Store.set('sortMode', d.sort0);
+    const combo = Engine.classify([card]);
+    if (g.target && !Engine.beats(combo, g.target)) { toast(`${Engine.describe(combo)} can't beat ${Engine.describe(g.target)}`); return false; }
+    sel = new Set([d.id]);
+    btn.disabled = false; btn.onclick();
+    return true;
   }
 
   const selectedCards = () => g.hands[shown].filter(c => sel.has(c.id));

@@ -367,6 +367,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.22 (Vincent: shuffle the players when a game starts): online.js `startGame` shuffles the six seat contents (players and bots)
   after filling/replacing bots, then `my` = my new index; phones find their seat by uid (`gi.uids`), so nothing else changed.
   Tests that assume a fixed seat (end4.js: Ben at seat 1) need to look the seat up by uid now. hostleave.js x2: seats moved, game goes on.
+- v3.23 (Vincent): drag one card from your hand up to the middle to play it as a single (solo and online). play.js `setupHandInput`:
+  while dragging, `overMiddle(pt, hr)` (your turn to play, pointer >= 60px above the hand and over #center +-50px, local coords;
+  note `UI.localRect` has no right/bottom) toggles `#center.dropzone` (gold dashed) and `.card.toplay`; reordering stops once the
+  pointer is 20px above the hand. Release there -> `dropPlay`: restores the pre-drag order/sort, checks it beats the target (else toast,
+  card goes back), sets sel = that card and calls #btnPlay's onclick (same path as Play). Test /tmp/t/drag.js (Playwright 400x800).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

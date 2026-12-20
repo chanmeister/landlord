@@ -172,6 +172,8 @@ body.replaying.bidphase{--felt1:#47408f;--felt2:#1f1a48}
 #hand>.card{position:absolute;top:20px;--cw:inherit;--ch:inherit}
 #hand.anim>.card{transition:left .18s ease,top .18s ease,transform .15s ease}
 #hand>.card.dragging{z-index:200!important;opacity:.55;transform:scale(1.08) rotate(-3deg);box-shadow:0 12px 24px rgba(0,0,0,.45);transition:transform .1s}
+#hand>.card.dragging.toplay{opacity:.95;transform:scale(1.15);box-shadow:0 0 0 3px var(--gold),0 12px 28px rgba(0,0,0,.5)}
+#center.dropzone{outline:2px dashed var(--gold);outline-offset:12px;border-radius:14px;background:rgba(255,200,60,.08)}
 .sortbar{padding:2px}.sortbar button{padding:5px 9px;font-size:12px}
 .mybubble{position:absolute;left:50%;bottom:calc(100% + 4px);transform:translateX(-50%) scale(.7)}
 .mybubble.show{transform:translateX(-50%) scale(1)}
