@@ -30,6 +30,9 @@ const PlayMode = (() => {
   let shown = 0, ctl = new Set(), undoStack = [], devLog = [], liveDealt = false, deal = null, lastScore = null;
   const names = () => nameOverride || [Store.get('myName', 'You') || 'You', ...(table || Bots.list()).map(b => b ? b.name : '')];
   // The bot in seat s. In a replay, the current bot with that seat's name (its settings may have changed since).
+  // v3.31 (Vincent): a bot's name always says so: "Nick bot" (the bot names themselves no longer end in -bot).
+  const isBotSeat = s => net ? !!(net.isBot && net.isBot(s)) : s > 0;
+  const botTag = s => isBotSeat(s) ? h('small', { class: 'bt' }, ' bot') : null;
   const botOf = s => { if (s <= 0) return null; const all = Bots.list(); return rp ? all.find(b => b.name === names()[s]) || null : (table || all)[s - 1]; };
   const profileOf = s => { const b = botOf(s); return b ? Bots.profile(b) : null; };
   const delay = () => (rp ? 800 / rp.speed : Store.get('speed', 'normal') === 'fast' ? 330 : 800);
@@ -158,7 +161,7 @@ const PlayMode = (() => {
     for (let s = 1; s < 6; s++) {
       const seat = h('div', { class: 'seat pos' + s + (ctl.has(s) && !rp ? ' ctl' : ''), id: 'seat' + s },
         h('div', { class: 'avatar', style: `background:${COLORS[s]}`, onclick: () => net && net.canKick && net.canKick(s) ? net.kick(s) : toggleControl(s) }, nm[s][0], h('div', { class: 'role', id: 'role' + s })),
-        h('div', { class: 'name' }, nm[s]),
+        h('div', { class: 'name' }, nm[s], botTag(s)),
         h('div', { class: 'count' }, h('i'), h('b', { id: 'cnt' + s }, '0')));
       const b = h('div', { class: 'bubble bpos' + s, id: 'bub' + s });
       table.append(seat, b);
@@ -367,7 +370,7 @@ const PlayMode = (() => {
       if (c) c.textContent = s === 0 ? (g.hands[0].length ? `· ${g.hands[0].length}` : '') : g.hands[s].length;
       if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
       const seat = s === 0 ? $('#meWho') : $('#seat' + s);
-      if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; netAvatar(s, seat, t); }
+      if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s), k = t + (isBotSeat(s) ? '|b' : ''); if (ne && t && ne._k !== k) { ne._k = k; ne.replaceChildren(t, botTag(s) || ''); } netAvatar(s, seat, t); }
       else if (net && net.label && watching()) { const ne = seat && seat.children[1], t = net.label(0); if (ne && t && ne.textContent !== t) ne.textContent = t; } // a watcher's bottom seat (v3.28)
       seat && seat.classList.toggle('host', !!(net && net.isHost && net.isHost(s)));
       seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
@@ -1204,7 +1207,7 @@ const PlayMode = (() => {
     if (watching()) Sfx.win(); else if (iWon) { confetti(); Sfx.win(); } else Sfx.lose();
     const rows = [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'resrow' },
       h('div', { class: 'reshead' },
-        h('b', {}, nm[s]), h('span', { class: 'sub' }, Game.team(g, s) === 'L' ? (s === g.bidder ? ' 👑 L' : ' L') : ''),
+        h('b', {}, nm[s], botTag(s)), h('span', { class: 'sub' }, Game.team(g, s) === 'L' ? (s === g.bidder ? ' 👑 L' : ' L') : ''),
         h('span', { class: 'grow' }),
         h('span', { class: 'n ' + (g.scores[s] > 0 ? 'pos' : 'neg') }, (g.scores[s] > 0 ? '+' : '') + g.scores[s]),
         net ? null : h('span', { class: 'sub tot' }, 'total ' + totals[s])),
@@ -1252,11 +1255,11 @@ const PlayMode = (() => {
     const nm = names();
     modal([h('h2', {}, 'Card tracker'), h('p', { class: 'sub' }, 'Cards not in your hand and not yet played.'), grid,
       h('h2', { style: 'margin-top:14px' }, 'Cards left'),
-      h('div', { class: 'seatlist' }, [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'seatchip' + (g.turn === s ? ' turn' : '') }, nm[s], h('small', {}, `${g.hands[s].length} cards ${Game.team(g, s) ? '· ' + (Game.team(g, s) === 'L' ? 'Landlord' : 'Tenant') : ''}`))))]);
+      h('div', { class: 'seatlist' }, [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'seatchip' + (g.turn === s ? ' turn' : '') }, nm[s], botTag(s), h('small', {}, `${g.hands[s].length} cards ${Game.team(g, s) ? '· ' + (Game.team(g, s) === 'L' ? 'Landlord' : 'Tenant') : ''}`))))]);
   }
 
   function scoresModal() {
-    if (net && net.scoreTable) { modal([h('h2', {}, '🏆 Table scores'), net.scoreTable(true), h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Running scores at the online table, the same on every phone, with each set of 3 games in its own column. 🤖 = bot.')]); return; }
+    if (net && net.scoreTable) { modal([h('h2', {}, '🏆 Table scores'), net.scoreTable(), h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Scores at the online table, the same on every phone. 🤖 = bot.')]); return; }
     const nm = names();
     const totals = seatTotals(nm);
     // Grid: a row per player, a column per round (landlords highlighted), total at the end of each row.
@@ -1268,7 +1271,7 @@ const PlayMode = (() => {
     const label = k => (k === '@me' ? nm[0] : k.slice(4));
     const cls = v => 'n ' + (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
     // A row per round (grows downward), a column per player; landlords highlighted; totals in the last row.
-    const head = h('tr', {}, h('th', { class: 'pl' }, '#'), ...keys.map(k => h('th', {}, label(k))));
+    const head = h('tr', {}, h('th', { class: 'pl' }, '#'), ...keys.map(k => h('th', {}, label(k), k === '@me' ? null : h('small', {}, 'bot'))));
     const rows = rounds.map((r, i) => h('tr', {}, h('td', { class: 'pl' }, `R${i + 1}`, h('small', {}, `bid ${r.bid}`)),
       ...keys.map(k => {
         const v = r.sc[k], role = r.big === k ? 'big' : r.small === k ? 'small' : '';

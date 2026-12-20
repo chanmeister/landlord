@@ -46,7 +46,7 @@ To beat a hand: same number of cards and higher (no hand types). 5-card hands us
 Consecutive pairs beat a straight of the same card count. Bombs beat anything.
 
 ## Bots (bots.js defaults; level 0 Rock … 10 Maniac)
-May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 6 (v1.96, REVS rev 2).
+Names have no -bot (v3.31; the UI adds "bot"). May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 6 (v1.96, REVS rev 2).
 Level 10: bids 3 every hand, takes all 5 middle cards, bids 4+ only with a bomb or 3+ triples. Level 0: needs 3 bombs + support to bid.
 Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 
@@ -429,6 +429,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   flew it at catch-up speed, because `quick()` = the log already holds the next move): play.js `humanPickup` decides once,
   when the pickup starts, whether it's catching up (rejoin: take all at once) or live (normal-speed flip + fly for every tap,
   even once the log moves on); the bidder's plays then catch up fast after the pickup. lib.js auto `pickup: false`; mptest 50.
+- v3.31 (Vincent): (1) online scoresheet laid out like his paper sheet (photo, 20 Dec): online.js `addScores` also keeps
+  `scores.games.gN` {no, set, bid, dir, first, win L/F, sc {key: pts}, big, small}; `scoreTable()` = a row per game (S1·2, CW/AC,
+  bid, winning side), a column per player (people first, then bots), cell = L/F (👑 bidder, landlords shaded) + points + running
+  total, first bidder outlined, a Set row after each set of 3, Total row. Same table in the lobby and 🏆 (.sgrid.ol-sgrid).
+  He calls tenants "Farmers" (F). (2) Bots back to plain names (bots.js DEFAULTS; REVS rev 4 `_plain` strips -bot from saved names,
+  `renameScores` moves 'bot:Maz-bot' -> 'bot:Maz'; rev 3 is a no-op now). Every bot name shows " bot" (play.js `isBotSeat`/`botTag`:
+  seat names, results, card tracker, solo score grid header; online `net.isBot`). The host renames old "Maz-bot" lobby seats itself (v3.20).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

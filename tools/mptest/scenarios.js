@@ -430,11 +430,11 @@ module.exports = [
     const [a] = await table(t, ['Ann']);
     const bm = await t.phone('maz').open(); await bm.sit(1);
     const mazIdx = await a.ev(() => Bots.list().findIndex(b => /^maz/i.test(b.name)));
-    await db.set('seats/3', { kind: 'bot', name: 'Maz-bot', bot: mazIdx });
+    await db.set('seats/3', { kind: 'bot', name: 'Maz', bot: mazIdx });
     await startAll(t, [a, bm]);
     const g = await game();
     t.ok(g.names.filter(n => /^maz(-bot)?$/i.test(n)).length === 1, 'only one Maz at the table: ' + g.names.join(', '));
-    t.ok(!g.names.includes('Maz-bot'), 'Maz-bot swapped out');
+    t.ok(!g.names.includes('Maz-bot') && g.kinds[g.names.findIndex(n => /^maz$/i.test(n))] === 'human', 'the Maz bot swapped out');
   }],
 
   ['sitting: two phones race for one seat, stand up, change name', async t => {
@@ -617,7 +617,9 @@ module.exports = [
     const sc2 = await db.get('scores'), ann = Object.entries(sc2.p).find(([, r]) => r.name === 'Ann');
     t.ok(sc2.sets.s1[ann[0]] === ann[1].pts, 'Ann set 1 = total after 2 games: ' + sc2.sets.s1[ann[0]] + ' / ' + ann[1].pts);
     const full = await ps[1].ev(() => { document.querySelector('#play [aria-label="Scores"]').click(); const m = [...document.querySelectorAll('.modal')].pop(); return m ? m.innerText : ''; });
-    t.ok(/Set 1/.test(full) && /Ann/.test(full), 'scores button shows the table with a Set 1 column: ' + full.slice(0, 120));
+    t.ok(/Ann/.test(full) && /👑/.test(full) && /S1·2/.test(full), 'scores button shows a row per game with the landlords marked: ' + full.slice(0, 160));
+    { const r = sc2.games && sc2.games.g2; t.ok(r && r.bid >= 2 && r.set === 1 && Object.keys(r.sc).length === 6 && r.big && r.sc[r.big] != null && (r.dir === 1 || r.dir === -1) && !!r.first && /^[LF]$/.test(r.win), 'game 2 row: ' + JSON.stringify(r)); }
+    if (process.env.SHOT) { await ps[1].ev(() => { document.querySelectorAll('.modal-bg').forEach(e => e.remove()); document.querySelector('#play [aria-label="Scores"]').click(); }); await sleep(500); await ps[1].page.screenshot({ path: process.env.SHOT }); }
     await ps[1].ev(() => document.querySelectorAll('.modal-bg').forEach(e => e.remove()));
     await db.patch('meta', { gameNo: 3 }); // pretend game 3 was played: the next game starts set 2
     await ps[0].clickText('.modal button', /^Next game$/, 15000);

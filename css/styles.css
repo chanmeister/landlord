@@ -436,3 +436,8 @@ table.ol-scores th{font-size:11px;opacity:.7;font-weight:600;text-align:right}
 table.ol-scores td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 table.ol-scores small{opacity:.6}
 .ol-scorewrap{overflow-x:auto;max-width:100%}
+.ol-sgrid{max-height:60vh}.sgrid tr.setstart td{border-top:2px solid rgba(255,255,255,.25)}.sgrid tr.settot td{font-weight:700;background:rgba(255,255,255,.06)}
+.name .bt,.reshead .bt,.seatchip .bt{font-weight:400;opacity:.7}
+.ol-sgrid td .side{display:block;font-style:normal;font-size:10px;opacity:.85;margin:0}
+.ol-sgrid td small{display:block;font-size:10px;opacity:.6}
+.ol-sgrid td.first{outline:2px solid #e05ad8;outline-offset:-2px}

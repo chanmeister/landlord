@@ -75,7 +75,12 @@ const Online = (() => {
   const permErr = e => /permission/i.test(String(e && (e.code || e.message || e)));
   const scoreKey = (name, bot) => (bot ? 'b_' : 'p_') + String(name || 'Guest').toLowerCase().replace(/[.#$\[\]\/]/g, '_');
   function addScores(g) {
-    const no = gm.no, sk = 's' + ((meta && meta.set && meta.set.no) || 0), rows = [0, 1, 2, 3, 4, 5].map(a => ({ name: gm.names[a], bot: gm.kinds[a] === 'bot', pts: g.scores[v(a)] || 0 }));
+    const no = gm.no, setNo = (meta && meta.set && meta.set.no) || 0, sk = 's' + setNo;
+    const ka = a => scoreKey(gm.names[a], gm.kinds[a] === 'bot'), absOf = s => [0, 1, 2, 3, 4, 5].find(a => v(a) === s);
+    // One row per game for the spreadsheet (v3.31): winning bid, each seat's points, who the landlords were.
+    const round = { no, set: setNo, bid: g.highBid || 2, dir: g.dir, first: ka(absOf(g.firstBidder)), win: g.winner != null ? (Game.team(g, g.winner) === 'L' ? 'L' : 'F') : null, sc: {}, big: g.bidder != null ? ka(absOf(g.bidder)) : null, small: g.partner != null ? ka(absOf(g.partner)) : null };
+    for (let a = 0; a < 6; a++) round.sc[ka(a)] = (round.sc[ka(a)] || 0) + (g.scores[v(a)] || 0);
+    const rows = [0, 1, 2, 3, 4, 5].map(a => ({ name: gm.names[a], bot: gm.kinds[a] === 'bot', pts: g.scores[v(a)] || 0 }));
     return Net.txn(T + '/scores', cur => {
       cur = cur || {};
       if (cur.game === no) return undefined; // already counted
@@ -87,30 +92,55 @@ const Online = (() => {
         sp[k] = (sp[k] || 0) + r.pts;
       }
       sets[sk] = sp;
-      return { game: no, p, last, sets, set: sk };
+      const games = { ...(cur.games || {}) }; games['g' + no] = round;
+      return { game: no, p, last, sets, set: sk, games };
     }).then(() => { if (scoresErr) { scoresErr = ''; render(); } }).catch(e => { console.error('scores', e); scoresErr = permErr(e) ? 'write' : ''; render(); });
   }
-  // The scoreboard (lobby, and 🏆 at the table): players and bots by total, 🤖 for bots, last game's points, this set's points.
-  // full (🏆 at the table): a column for every set so far.
-  function scoreTable(full) {
-    const p = (scores && scores.p) || {}, last = (scores && scores.last) || {}, sets = (scores && scores.sets) || {};
+  // The scoreboard (lobby, and 🏆 at the table), laid out like Vincent's paper sheet (v3.31): a row per game with the direction
+  // (CW/AC), the winning bid and which side won (L = landlords, F = farmers); then a column per player (people first, then bots)
+  // with their side (L shaded, 👑 on the bidder), that game's points and their running total. The first bidder's cell is outlined.
+  // A line between sets of 3 and a Set row after each finished set; the table total at the bottom.
+  function scoreTable() {
+    const p = (scores && scores.p) || {}, games = (scores && scores.games) || {};
     const err = scoresErr ? h('div', { class: 'ol-warn' }, 'The table scores can\'t be ' + (scoresErr === 'read' ? 'read' : 'saved') +
       ': the database rules in the Firebase console are out of date. Paste tools/firebase/database.rules.json into Realtime Database › Rules and Publish.') : null;
-    const rows = Object.entries(p).sort((a, b) => b[1].pts - a[1].pts || a[1].name.localeCompare(b[1].name));
-    if (!rows.length) return h('div', {}, err, h('div', { class: 'ol-sub' }, 'No games finished yet.'));
+    const rounds = Object.values(games).filter(r => r && r.sc).sort((a, b) => a.no - b.no);
+    if (!Object.keys(p).length) return h('div', {}, err, h('div', { class: 'ol-sub' }, 'No games finished yet.'));
+    const seen = [];
+    for (const r of rounds) for (const k of Object.keys(r.sc)) if (!seen.includes(k)) seen.push(k);
+    for (const k of Object.keys(p)) if (!seen.includes(k)) seen.push(k);
+    const isB = k => (p[k] && p[k].bot) || k.startsWith('b_');
+    const keys = [...seen.filter(k => !isB(k)), ...seen.filter(isB)];
+    const nm = k => (p[k] && p[k].name) || k.slice(2);
     const cls = x => 'n ' + (x > 0 ? 'pos' : x < 0 ? 'neg' : '');
-    const sn = k => +k.slice(1);
-    const keys = Object.keys(sets).filter(k => sn(k) > 0).sort((a, b) => sn(a) - sn(b));
-    const cols = full ? keys : keys.filter(k => k === scores.set);
-    const pts = x => x == null ? '' : (x > 0 ? '+' : '') + x;
-    return h('div', { class: 'ol-scorewrap' }, err, h('table', { class: 'scores ol-scores' },
-      h('tr', {}, h('th', {}, ''), h('th', {}, 'Games'), h('th', {}, 'Last'), ...cols.map(k => h('th', {}, 'Set ' + sn(k))), h('th', {}, 'Total')),
-      ...rows.map(([k, r]) => h('tr', {},
-        h('td', {}, (r.bot ? '🤖 ' : '👤 ') + r.name, r.bot ? h('small', {}, ' bot') : null),
-        h('td', {}, String(r.games)),
-        h('td', { class: cls(last[k] || 0) }, k in last ? pts(last[k]) : ''),
-        ...cols.map(c => h('td', { class: cls(sets[c][k] || 0) }, pts(sets[c][k]))),
-        h('td', { class: cls(r.pts) }, String(r.pts))))));
+    const pts = x => (x > 0 ? '+' : '') + x;
+    const head = h('tr', {}, h('th', { class: 'pl' }, '#'), h('th', {}, 'Dir'), h('th', {}, 'Bid'), h('th', {}, 'Won'),
+      ...keys.map(k => h('th', {}, nm(k), h('small', {}, isB(k) ? 'bot' : '👤'))));
+    const body = [], run = {};
+    const setTot = (sn, rs) => {
+      const t = {}; for (const r of rs) for (const [k, x] of Object.entries(r.sc)) t[k] = (t[k] || 0) + x;
+      body.push(h('tr', { class: 'settot' }, h('td', { class: 'pl' }, `Set ${sn}`), h('td'), h('td'), h('td'), ...keys.map(k => h('td', { class: cls(t[k] || 0) }, k in t ? pts(t[k]) : ''))));
+    };
+    let cur = null, inSet = [];
+    for (const r of rounds) {
+      if (cur !== null && r.set !== cur) { if (cur) setTot(cur, inSet); inSet = []; }
+      cur = r.set; inSet.push(r);
+      body.push(h('tr', { class: inSet.length === 1 ? 'setstart' : '' },
+        h('td', { class: 'pl' }, r.set ? `S${r.set}·${inSet.length}` : String(r.no)),
+        h('td', {}, r.dir === -1 ? 'AC' : 'CW'), h('td', {}, r.bid === 2 ? '2*' : String(r.bid)), h('td', { class: r.win === 'L' ? 'big' : '' }, r.win || ''),
+        ...keys.map(k => {
+          if (!(k in r.sc)) return h('td', { class: 'out' }, '');
+          const x = r.sc[k], L = r.big === k || r.small === k;
+          run[k] = (run[k] || 0) + x;
+          return h('td', { class: (L ? (r.big === k ? 'big' : 'small') : '') + (r.first === k ? ' first' : ''), title: r.big === k ? 'Landlord (won the bid)' : r.small === k ? 'Landlord (partner)' : 'Farmer' },
+            h('i', { class: 'side' }, L ? (r.big === k ? '👑L' : 'L') : 'F'), h('span', { class: cls(x) }, pts(x)), h('small', {}, String(run[k])));
+        })));
+    }
+    if (cur && inSet.length >= 3) setTot(cur, inSet);
+    const foot = h('tr', { class: 'tot' }, h('td', { class: 'pl' }, 'Total'), h('td'), h('td'), h('td'), ...keys.map(k => h('td', { class: cls((p[k] || {}).pts || 0) }, String((p[k] || {}).pts || 0))));
+    const grid = h('div', { class: 'sgrid ol-sgrid' }, h('table', {}, head, ...body, foot));
+    requestAnimationFrame(() => { grid.scrollTop = grid.scrollHeight; });
+    return h('div', {}, err, grid, h('div', { class: 'ol-sub' }, 'L = landlord (👑 won the bid), F = farmer · points, then running total · outlined = bid first · 2* = everyone passed'));
   }
   async function resetScores() {
     if (!amHost() || !meta || meta.phase === 'play') return;
@@ -441,8 +471,8 @@ const Online = (() => {
       h('div', { class: 'ol-seats' }, [0, 1, 2, 3, 4, 5].map(seatEl)),
       h('div', { class: 'ol-watch' }, watching.length ? '👀 Watching: ' + watching.join(', ') : ''),
       setEnd && watching.length ? h('div', { class: 'ol-warn ol-set' }, amHost()
-        ? `Set ${st.no} is done (see the Set ${st.no} column in the scores) and ${watching.length === 1 ? watching[0] + ' is' : watching.length + ' people are'} waiting to play. Tap Sit out on the players who give up their seat (Stand up for yourself), then the people waiting can sit down.`
-        : `Set ${st.no} is done (see the Set ${st.no} column in the scores). The host chooses who sits out so the people waiting can play.`) : null,
+        ? `Set ${st.no} is done (see the Set ${st.no} row in the scores) and ${watching.length === 1 ? watching[0] + ' is' : watching.length + ' people are'} waiting to play. Tap Sit out on the players who give up their seat (Stand up for yourself), then the people waiting can sit down.`
+        : `Set ${st.no} is done (see the Set ${st.no} row in the scores). The host chooses who sits out so the people waiting can play.`) : null,
       h('div', { class: 'ol-actions' },
         inGame && !verBad && meta.appVersion === APP_VERSION ? h('button', { class: 'btn gold', onclick: rejoin }, '↩ Back to the game') : null,
         busy && meta.appVersion !== APP_VERSION ? h('div', { class: 'ol-sub' }, `This game was started on version ${meta.appVersion}, so it can't go on: end it and start a new one.`) : null,
@@ -599,6 +629,7 @@ const Online = (() => {
       if (!api.canKick(s) || gm.uids[a] !== u) return;
       await toBot(a); toast(nm + ' was kicked: a bot plays their hand');
     },
+    isBot: s => !!gm && gm.kinds[ab(s)] === 'bot',
     label: s => { const a = ab(s); return gm.kinds[a] === 'bot' ? gm.names[a] : subs[a] ? '🤖 for ' + gm.names[a] : gm.names[a]; },
     // My own move (already applied on this phone).
     mine(t, val) {
