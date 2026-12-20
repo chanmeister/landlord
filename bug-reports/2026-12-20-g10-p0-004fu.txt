@@ -1,0 +1,4 @@
+Landlord bug report (v3.16, game 10, play 0)
+Replay step 0 of 139
+Maz had a lead and instead of leading her lowest single into her teammate, she played a 5-card hand.  She must see that her teammate can potentially win on her lead and must choose a card that allows her teammate to go out.
+LL3-Kjkl-kPgqyOUeWktzoytjY0s7C6MogqpxCThFulUh94jxvaptGY4whDpHzTnlL6RVMlamf38-OdqRNK1yLIArgYUIAogYVkqihCihAPkAEBsAnwEwJwP.wEf.ATBkCQI..EIRImIEpmuIBGqv.giA4Ngz.g3.6QAAEpK.jIkn.0AFf.PB.8QRAn.wlP.C8.wrf.wi.Ct4d3.4VXhJf.QAD0AVf.QMj
