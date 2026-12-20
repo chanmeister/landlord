@@ -344,6 +344,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `watch()` re-writes my presence if it vanished while connected (another tab of the same browser closing removes it via onDisconnect,
   or a brief drop). `api.skipDeal()`: play.js skips the shuffle + deal animation when this game was already dealt on this phone or
   the log has moves. Tests /tmp/t/away.js (2nd tab closes -> presence restored, no sub; hidden + offline 8 s -> no sub, 16 s -> sub), hostleave.js.
+- v3.18 (Vincent: highlight a seat changing hands more; one browser said "X joined the table" when a bot took over): play.js
+  `netAvatar` only acts once a seat change has held 0.5 s (`avPend`; the kinds/names/subs writes reach listeners one at a time,
+  so a half-done change looked like a human joining), then `seatChange`: avatar flip + `.seat.swap` glow (styles.css swapGlow,
+  purple for a bot, blue for a player) + `.swapnote` under the name ("🤖 bot playing for Ben" / "👤 joined") for 5 s, and the toast.
+  Test /tmp/t/end4.js (glow + note on the other phone, "joined" only when Ben takes the seat back), 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

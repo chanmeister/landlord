@@ -167,7 +167,7 @@ const PlayMode = (() => {
       h('div', { id: 'controls' }),
       h('div', { id: 'hand', style: 'position:relative' }, h('div', { class: 'bubble mybubble', id: 'bub0' }), h('div', { id: 'myHint' })));
     scr.append(top, table, me);
-    lastWhy = null; avKey.length = 0; // a new table starts with no note (and fresh seat faces)
+    lastWhy = null; avKey.length = 0; avPend.forEach(clearTimeout); avPend.length = 0; // a new table starts with no note (and fresh seat faces)
     setupHandInput();
     renderSortBar();
     devRefresh();
@@ -314,19 +314,47 @@ const PlayMode = (() => {
   // Online: a bot's avatar is 🤖, a player's their initial. When a seat changes hands (a bot takes over, or someone
   // takes the seat), the avatar flips over to the new face so everyone at the table sees it.
   const avKey = [];
+  // Online seats changing hands: the database writes a seat change in several places (kinds, names, subs), and the
+  // listeners can see them one at a time, so a change only shows once it has held for 0.5 s (a half-done change
+  // read "X joined the table" when a bot took over).
+  const avPend = [];
   function netAvatar(s, seat, label) {
     const av = seat && seat.querySelector('.avatar'), tn = av && av.firstChild;
     if (!tn || tn.nodeType !== 3) return;
-    const bot = net.isBot(s), face = bot ? '🤖' : (label || '?')[0], key = (bot ? 'b:' : 'h:') + label;
-    if (avKey[s] === key) return;
-    const prev = avKey[s], first = prev == null; avKey[s] = key;
-    const who = prev && prev.startsWith('h:') ? prev.slice(2) : label.replace(/^🤖 for /, '');
-    if (first || tn.nodeValue === face) { tn.nodeValue = face; return; }
+    const key = (net.isBot(s) ? 'b:' : 'h:') + label;
+    if (avKey[s] == null) { avKey[s] = key; tn.nodeValue = net.isBot(s) ? '🤖' : (label || '?')[0]; return; }
+    if (avKey[s] === key) { clearTimeout(avPend[s]); avPend[s] = 0; return; }
+    if (avPend[s]) return;
+    avPend[s] = setTimeout(() => {
+      avPend[s] = 0;
+      if (!net || !g) return;
+      const lab = net.label(s), bot = net.isBot(s), k2 = (bot ? 'b:' : 'h:') + lab, prev = avKey[s];
+      if (!lab || k2 === prev) return;
+      avKey[s] = k2;
+      const face = bot ? '🤖' : (lab || '?')[0];
+      const was = prev && prev.startsWith('h:') ? prev.slice(2) : '';
+      const who = was || lab.replace(/^🤖 for /, '');
+      const wasBot = prev && prev.startsWith('b:');
+      if (tn.nodeValue === face && bot === wasBot) return; // same face, only a label change
+      const msg = bot ? (was ? `🤖 A bot plays for ${who} now` : '') : `👤 ${lab} joined the table`;
+      seatChange(seat, av, tn, face, bot, msg, who);
+    }, 500);
+  }
+  function seatChange(seat, av, tn, face, bot, msg, who) {
+    seat.classList.remove('swap', 'swapbot'); void seat.offsetWidth;
+    seat.classList.add('swap'); if (bot) seat.classList.add('swapbot');
+    let cap = seat.querySelector('.swapnote');
+    if (msg) {
+      if (!cap) { cap = h('div', { class: 'swapnote' }); seat.querySelector('.name').after(cap); }
+      cap.textContent = bot ? `🤖 bot playing for ${who}` : '👤 joined';
+    }
+    clearTimeout(seat._swapT);
+    seat._swapT = setTimeout(() => { seat.classList.remove('swap', 'swapbot'); const c = seat.querySelector('.swapnote'); c && c.remove(); }, 5000);
+    if (msg) toast(msg);
     if (!av.animate) { tn.nodeValue = face; return; }
     av.animate([{ transform: 'scale(1) rotateY(0)' }, { transform: 'scale(1.25) rotateY(90deg)' }], { duration: 250, easing: 'ease-in' }).onfinish = () => {
       tn.nodeValue = face;
       av.animate([{ transform: 'scale(1.25) rotateY(-90deg)' }, { transform: 'scale(1) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
-      toast(bot ? `🤖 A bot plays for ${who} now` : `👤 ${label} joined the table`);
     };
   }
   function updateSeats() {

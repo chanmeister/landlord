@@ -415,3 +415,8 @@ html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#hom
 .ol-sub,.ol-note,.ol-watch,.ol-wait{font-size:12px;opacity:.75}
 .ol-wait{font-size:15px;margin-top:40vh}
 .ol-actions{display:flex;flex-direction:column;gap:8px;align-items:center}
+/* online seat changing hands (v3.18): glow behind the avatar + a note under the name for 5 s */
+.seat.swap .avatar{animation:swapGlow 1.2s ease-in-out 4;box-shadow:0 0 0 3px #7fd3ff,0 0 22px 8px rgba(127,211,255,.8)}
+.seat.swapbot .avatar{box-shadow:0 0 0 3px #b98cff,0 0 22px 8px rgba(185,140,255,.85)}
+@keyframes swapGlow{50%{box-shadow:0 0 0 4px #fff,0 0 30px 14px rgba(255,255,255,.75)}}
+.seat .swapnote{font-size:10px;font-weight:700;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:1px 6px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
