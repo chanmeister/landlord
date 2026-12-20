@@ -55,7 +55,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
-- Multiplayer: `tools/mptest/` (see its README): 35 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 47 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -409,6 +409,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   while Net.get('table/actions') works: the txn fires the meta listener locally before the server commits, `hostChanged` restarts,
   and the listen on actions (host-only read) is refused and dropped silently (Net.on has no cancel callback). Fix idea: wait for the
   server's hostUid (or txn applyLocally false) before listening, or re-listen on cancel. Host leaving on purpose (handOff) is fine.
+- Test suite (20 Dec, no app change): mptest 36-47 = watchers: follow into the next games, back to the lobby then take a
+  bot seat, a 2nd watcher claims a seat, reload, offline drop, host drops / leaves while watched, the viewed player leaves or is
+  kicked (`startViewedBy` restarts until that player holds the first human seat), a leaver watches then plays the next game,
+  host ends the game, older-version watcher. 9 pass twice. OPEN BUGS (36, 43, 44 fail until fixed): (a) when the player a
+  watcher views from leaves / is kicked, the watcher's bottom seat keeps their name (online.js `liveGame` skips gmNames[0]),
+  so its result can read "Ben went out first" for the bot; (b) a watcher sees "📢 You announce" for the viewed seat (play.js `announce`).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -40,6 +40,8 @@ node tools/mptest/run.js 13 --headed             # watch it
   `ns=demo-landlord`, so `run.js` loads `tools/firebase/database.rules.json` into it first and checks that an
   anonymous read is refused. (Earlier emulator tests, /tmp/t/*.js, ran with the rules off.)
 - Seats are shuffled at each game start (v3.22): find a player's seat with `seatOf(phone)`, a bot's with `botSeat()`.
+- Watchers view from the first human seat (`viewSeat()`); `watchNow(t, w)` taps 👀 Watch, `watcherBack` returns to the lobby,
+  `startViewedBy(t, ps, p)` restarts the game until `p` is the viewed seat. Checks marked OPEN BUG fail until that app bug is fixed.
 
 ## Adding a scenario
 
