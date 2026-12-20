@@ -22,7 +22,7 @@ const PlayMode = (() => {
   function startNet(o) { stop(); net = o.net; netOpts = o; start(); }
   function startSession(opts = {}) { net = null; netOpts = null; deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
-  const hintsOn = () => Store.get('hints', false);
+  const hintsOn = () => false; // Hints setting removed in v3.40 (Vincent: not needed unless the game is monetized); code kept
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
   let rp = null, nameOverride = null; // full replay on the real table (see "Full replay" below)
   // Developer options: shown = whose cards are in the hand area (you, or a bot you're playing for);

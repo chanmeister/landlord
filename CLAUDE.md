@@ -486,6 +486,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.39 (Vincent: Touch to Search on the "The middle cards" title, any text): index.html `#app` has tabindex="-1" (css
   `#app:focus` no outline). Chrome skips Touch to Search for a tap inside a focusable element, so this covers all text in the app
   (v3.13's card role=button / hand touchstart stay). Tested (Playwright, Pixel 7): card taps, table taps, bug-dialog textarea typing, 0 errors.
+- v3.40 (Vincent): ⚙ Options tidy-up. Hints setting removed (play.js `hintsOn` = always false; the hint code stays in case the
+  game is ever monetized). Layout (Auto/Portrait/Landscape) moved under Developer options; `applyPrefs` uses the saved layout only
+  while Dev is on (else Auto), and toggling Dev re-applies it. Tested (Playwright): rows with Dev off/on, forced landscape only with Dev on, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

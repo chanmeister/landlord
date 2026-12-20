@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.39';
+const APP_VERSION = '3.40';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -40,7 +40,7 @@ const App = (() => {
     const app = document.getElementById('app');
     app.classList.toggle('fourcolor', !!Store.get('fourColor', false));
     const realLand = innerWidth > innerHeight;
-    const mode = Store.get('layout', 'auto'); // auto | portrait | landscape
+    const mode = Dev.on() ? Store.get('layout', 'auto') : 'auto'; // auto | portrait | landscape (forcing one is a developer option)
     const land = mode === 'landscape' ? true : mode === 'portrait' ? false : realLand;
     app.classList.toggle('landscape', land);
     app.classList.toggle('rot', mode === 'landscape' && !realLand); // turn the app sideways on a portrait phone
@@ -63,10 +63,6 @@ const App = (() => {
       seg([['normal', 'Normal'], ['fast', 'Fast']], Store.get('speed', 'normal'), v => Store.set('speed', v)),
       h('span', { class: 'sub' }, '4-colour suits'),
       seg([[true, 'On'], [false, 'Off']], !!Store.get('fourColor', false), v => { Store.set('fourColor', v); applyPrefs(); }),
-      h('span', { class: 'sub' }, 'Layout'),
-      seg([['auto', 'Auto'], ['portrait', 'Portrait'], ['landscape', 'Landscape']], Store.get('layout', 'auto'), v => { Store.set('layout', v); applyLayout(); }),
-      h('span', { class: 'sub' }, 'Hints'),
-      seg([[true, 'On'], [false, 'Off']], Store.get('hints', false), v => { Store.set('hints', v); }),
       h('span', { class: 'sub' }, 'Bots'),
       h('button', { class: 'btn ghost', style: 'padding:8px 10px;font-size:13px', onclick: () => botsModal() }, '🤖 Names & play styles…'),
       h('span', { class: 'sub' }, 'Sound'),
@@ -76,11 +72,14 @@ const App = (() => {
       }),
       ...Backup.rows(),
       h('span', { class: 'sub' }, 'Developer options'),
-      seg([[true, 'On'], [false, 'Off']], Dev.on(), v => { Store.set('dev', v); PlayMode.devRefresh(); }));
+      seg([[true, 'On'], [false, 'Off']], Dev.on(), v => { Store.set('dev', v); PlayMode.devRefresh(); applyLayout(); }));
     if (Dev.on()) {
       const devRow = (key, label, help) => rows.push(
         h('span', { class: 'sub dev-l' }, label),
         h('div', {}, seg([[true, 'On'], [false, 'Off']], Dev.get(key), v => { Store.set(key, v); PlayMode.devRefresh(); }), h('div', { class: 'sub dev-help' }, help)));
+      rows.push(h('span', { class: 'sub dev-l' }, '· Layout'),
+        h('div', {}, seg([['auto', 'Auto'], ['portrait', 'Portrait'], ['landscape', 'Landscape']], Store.get('layout', 'auto'), v => { Store.set('layout', v); applyLayout(); }),
+          h('div', { class: 'sub dev-help' }, 'Force portrait or landscape for testing. Auto follows the screen; with Developer options off it is always Auto.')));
       devRow('devHands', '· See bots\' hands', 'Each bot\'s cards show face up under its seat.');
       devRow('devWhy', '· See bots\' strategy', 'Shows why each bot bid, took middle cards, played or passed. Tap 🧠 on the table to switch this on or off, and tap a note for the whole log.');
       devRow('devUndo', '· Undo button', 'Tap ↶ on the table to go back to the start of the trick (tap again for the trick before) and play on from there.');
