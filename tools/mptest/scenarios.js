@@ -307,10 +307,11 @@ module.exports = [
     await t.gameEnds(ps);
     await b.clickText('.modal button', /^Home$/); // back to the lobby
     await t.waitFor(() => b.screen().then(s => s === 'online'), 8000, 'Ben in the lobby');
+    const ua = await a.uid();
     await a.closePage();
     await t.waitFor(async () => (await meta()).hostUid === await b.uid(), 15000, 'Ben adopts the table');
     t.ok(!/older version|runs version/.test(await b.lobbyText()), 'no version warning');
-    await t.waitFor(async () => { const s = await db.get('seats/0'); return !s; }, 15000, "Ann's seat freed after the grace");
+    await t.waitFor(async () => !Object.values(await db.get('seats') || {}).some(x => x && x.uid === ua), 15000, "Ann's seat freed after the grace"); // seats shuffle each game: find hers by uid
     await b.start();
     await t.waitFor(async () => (await game()).no === 2, 10000, 'Ben starts game 2');
     await t.gameEnds([b]);
