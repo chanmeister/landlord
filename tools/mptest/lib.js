@@ -24,7 +24,7 @@ const db = {
   async loadRules() {
     const r = await fetch(`${DB}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: OWNER, body: fs.readFileSync(path.join(ROOT, 'tools/firebase/database.rules.json'), 'utf8') });
     if (!r.ok) throw new Error('loading the rules failed: ' + r.status + ' ' + await r.text());
-    const anon = await fetch(`${DB}/table/secret.json?ns=${NS}`);
+    const anon = await fetch(`${DB}/table/meta.json?ns=${NS}`); // meta needs auth (secret is open while no hostUid exists: null === null)
     if (anon.status !== 401 && anon.status !== 403) throw new Error('rules not enforced (anonymous read gave ' + anon.status + ')');
   },
   async clear() { await fetch(`${DB}/table.json?ns=${NS}`, { method: 'DELETE', headers: OWNER }); },

@@ -458,4 +458,34 @@ module.exports = [
       if (n < 3) await t.waitFor(async () => (await game()).no === n + 1 && (await Promise.all(ps.map(p => p.result()))).every(r => !r), 20000, 'next game on every phone');
     }
   }],
+  /* ---------- Kicking a player (v3.24) ---------- */
+  ['the host kicks an idle old-version player between games, then starts', async t => {
+    const ps = await table(t, ['Ann', 'Ben', 'Cat'], { Ann: { grace: 60 }, Ben: { grace: 60 }, Cat: { grace: 60 } }); const [a, b, c] = ps;
+    b.o.ver = '3.00'; await b.reopen();
+    await t.waitFor(async () => ((await db.get('presence/' + await b.uid())) || {}).ver === '3.00', 8000, "Ben's presence says 3.00");
+    const kickBtn = (p, i) => p.ev(i => [...[...document.querySelectorAll('.ol-seat')][i].querySelectorAll('button')].some(x => x.textContent.trim() === 'Kick'), i);
+    await t.waitFor(() => kickBtn(a, 1), 5000, 'Ann sees Kick on Ben');
+    t.ok(!(await kickBtn(a, 0)), 'no Kick on the host\'s own seat');
+    t.ok(!(await kickBtn(c, 0)) && !(await kickBtn(c, 1)), 'Cat (not host) sees no Kick');
+    t.ok(/permission/i.test(await c.tryWrite('table/seats/1', null)), "Cat can't remove Ben's seat");
+    await a.ev(() => [...[...document.querySelectorAll('.ol-seat')][1].querySelectorAll('button')].find(x => x.textContent.trim() === 'Kick').click());
+    await a.clickText('.modal button', /^Kick$/, 5000);
+    await t.waitFor(async () => !(await db.get('seats/1')), 5000, "Ben's seat freed");
+    await t.waitFor(async () => (await b.toasts()).some(x => /took you off your seat/.test(x)), 5000, 'Ben told he was kicked');
+    t.ok(!(await c.toasts()).some(x => /took you off/.test(x)), 'Cat got no kick toast');
+    const cs = await db.get('seats/2'); t.ok(cs && cs.uid === await c.uid(), 'Cat still seated');
+    await startAll(t, [a, c]);
+    t.ok(!(await game()).uids.includes(await b.uid()), 'Ben not in the game');
+    t.ok(!(await a.ev(() => [...document.querySelectorAll('.ol-seat button')].some(x => x.textContent.trim() === 'Kick'))), 'no Kick during play');
+    // Standing up yourself is not a kick
+    await a.auto(false); await a.leaveGame('End');
+    await t.waitFor(async () => (await meta()).phase === 'over', 8000, 'game ended');
+    await t.waitFor(() => c.screen().then(s => s === 'online'), 10000, 'Cat in the lobby');
+    const n0 = (await c.toasts()).length;
+    await c.clickText('.ol-seat button', /^Stand up$/, 5000);
+    const cu = await c.uid();
+    await t.waitFor(async () => !Object.values((await db.get('seats')) || {}).some(s => s && s.uid === cu), 5000, 'Cat stood up');
+    await sleep(800);
+    t.ok(!(await c.toasts()).slice(n0).some(x => /took you off/.test(x)), 'no kick toast when standing up');
+  }],
 ];

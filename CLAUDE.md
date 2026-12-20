@@ -55,7 +55,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
-- Multiplayer: `tools/mptest/` (see its README): 30 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 31 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -374,6 +374,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   note `UI.localRect` has no right/bottom) toggles `#center.dropzone` (gold dashed) and `.card.toplay`; reordering stops once the
   pointer is 20px above the hand. Release there -> `dropPlay`: restores the pre-drag order/sort, checks it beats the target (else toast,
   card goes back), sets sel = that card and calls #btnPlay's onclick (same path as Play). Test /tmp/t/drag.js (Playwright 400x800).
+- v3.24 (Vincent: an idle player on an old version blocked the start and nobody could remove them): online.js `kick(i)`: the host sees
+  Kick on other players' seats in the lobby between games (confirm, then the seat is removed; a bot fills it at the start). The kicked
+  phone gets a toast (`kicked()` on the seats listener: my seat vanished between games and I didn't Stand up in the last 3 s); they can
+  sit again. No rules change (the host could already write any seat). Idle players with the app open are still never removed on
+  their own. mptest scenario 31; lib.js rules check now reads table/meta (table/secret is readable by anyone while no hostUid exists:
+  null === null in the rule; harmless, nothing secret then).
 - Test suite (20 Dec, no app change): tools/mptest, 30 multiplayer scenarios (full tables, watchers + claims, drop/reload/away/
   2nd tab, leave + take back, host leaves mid-bid / at the middle cards / drops / changes twice, adopt, Take over, versions, End game,
   auto-end, name clash, seat races). Found: (1) the emulator applied the rules only to `demo-landlord-default-rtdb`, so every earlier

@@ -49,7 +49,7 @@ const Online = (() => {
       try { uid = await Net.init(); } catch (e) { scr.innerHTML = ''; scr.append(h('div', { class: 'ol-wait' }, 'Couldn\'t reach the online table. Check your connection.'), h('button', { class: 'btn', onclick: close }, 'Back')); return; }
       opened = true;
       offs.push(Net.on(T + '/meta', x => { meta = x; render(); poke(); claimHost(); stampVersion(); hostChanged(); ended(); maybeJoin().catch(e => console.error('join', e)); }));
-      offs.push(Net.on(T + '/seats', x => { seats = toObj(x); render(); poke(); }));
+      offs.push(Net.on(T + '/seats', x => { seats = toObj(x); kicked(); render(); poke(); }));
       offs.push(Net.on(T + '/presence', x => { presence = x || {}; for (const [u, p] of Object.entries(presence)) wasAway[u] = !!(p && p.away); render(); }));
       offs.push(Net.on(T + '/subs', x => { subs = toObj(x); render(); poke(); bumped(); if (running && gm) PlayMode.seatsChanged(); }));
       offs.push(Net.on(T + '/game', x => { gameInfo = x; liveGame(); render(); poke(); maybeJoin().catch(e => console.error('join', e)); }));
@@ -102,7 +102,24 @@ const Online = (() => {
   }
   const lc = x => Bots.bare(x).toLowerCase(); // names compared without case or a -bot ending
   const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
-  const stand = () => { const s = seatOf(uid); if (s >= 0) Net.remove(T + '/seats/' + s); };
+  let standing = 0; // when I stood up myself (so losing my seat isn't taken as a kick)
+  const stand = () => { const s = seatOf(uid); if (s >= 0) { standing = Date.now(); Net.remove(T + '/seats/' + s); } };
+  // Host, between games: take a player off their seat (idle, or on an old version and blocking the start).
+  async function kick(i) {
+    const s = seats[i];
+    if (!amHost() || !meta || meta.phase === 'play' || !s || s.kind !== 'human' || s.uid === uid) return;
+    if (!(await confirm('Kick ' + s.name + '?', s.name + ' is taken off this seat and a bot plays there. They can sit down again later.', 'Kick'))) return;
+    const cur = seats[i];
+    if (!cur || cur.uid !== s.uid || meta.phase === 'play') return;
+    await Net.remove(T + '/seats/' + i).then(() => toast(s.name + ' was kicked')).catch(e => { console.error('kick', e); toast('Couldn\'t kick ' + s.name); });
+  }
+  // My seat vanished between games and I didn't stand up: the host kicked me.
+  let mySeat = -1;
+  function kicked() {
+    const now = seatOf(uid), was = mySeat;
+    mySeat = now;
+    if (was >= 0 && now < 0 && meta && meta.phase !== 'play' && Date.now() - standing > 3000 && here) toast('The host took you off your seat. Tap Sit here to sit down again.', 6000);
+  }
 
   /* ---------- Part B: away players, rejoining, new seats mid-game, host takeover ---------- */
   // A watcher asks for a bot's seat mid-game; the host hands it over (seat, hand, middle cards) and we join from the log.
@@ -312,7 +329,8 @@ const Online = (() => {
         h('div', { class: 'ol-sub' }, !s ? 'a bot plays here' : bot ? 'bot' : (me ? 'you' : sub === 'left' ? 'player · left' : online ? 'player' : 'player · offline') + ''),
         !busy && !me && (!s || bot) ? h('button', { class: 'btn sm', disabled: !!verBad, onclick: () => sit(i) }, 'Sit here') : null,
         canClaim && bot ? h('button', { class: 'btn sm', disabled: !!asked, onclick: () => claim(i) }, asked ? 'Asking…' : 'Take this seat') : null,
-        !busy && me ? h('button', { class: 'btn sm ghost', onclick: stand }, 'Stand up') : null);
+        !busy && me ? h('button', { class: 'btn sm ghost', onclick: stand }, 'Stand up') : null,
+        !busy && !me && s && !bot && amHost() ? h('button', { class: 'btn sm ghost', onclick: () => kick(i) }, 'Kick') : null);
     };
     const watching = Object.entries(presence).filter(([u]) => seatOf(u) < 0).map(([u, p]) => (p && p.name) || 'Guest');
     scr.innerHTML = '';
