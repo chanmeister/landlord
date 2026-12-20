@@ -1,0 +1,49 @@
+# Multiplayer connectivity tests
+
+Real "phones" (Playwright browser contexts, each its own anonymous Firebase user) play at the online table on the
+local Firebase emulators, with the real database rules loaded. Test-only: nothing here is part of the app.
+
+## Setup (once per machine)
+
+```sh
+cd tools/mptest
+npm i --no-save firebase@12 firebase-tools@14   # SDK files served in place of the gstatic CDN; emulators
+# Playwright: uses the globally installed `playwright` (or `npm i --no-save playwright`)
+```
+
+Java 21 is needed for the database emulator.
+
+## Run
+
+```sh
+# terminal 1: emulators (database :9000, auth :9099)
+cd tools/firebase && npx --prefix ../mptest firebase emulators:start --only database,auth --project demo-landlord
+# terminal 2
+NO_PROXY='*' node tools/mptest/run.js            # all scenarios (~25 min)
+node tools/mptest/run.js --list                  # numbered list
+node tools/mptest/run.js 7 16 host               # by number or words in the name
+node tools/mptest/run.js 13 --headed             # watch it
+```
+
+`NO_PROXY='*'` only matters behind a proxy (Claude's cloud sandbox). Exit code 0 = all passed.
+
+## How it works
+
+- `lib.js`: `T` (one scenario: phones, `waitFor`, `ok`, `gameEnds` = every phone shows the same result, `logOk`),
+  `Phone` (open the lobby, `sit`, `start`, `claim`, `leaveGame('Leave' | 'End')`, `homeFromLobby`, `offline(bool)`,
+  `hide(bool)` = page hidden / switched apps, `reopen` = reload as the same user, `tryRead`/`tryWrite` = rules checks,
+  `o.ver` = pretend to run another app version), `db` (emulator REST as admin: read the table, clear, load the rules).
+- An auto-player in each page taps through bids (`bid`: pass | min | max | mix), middle cards (`kitty`: 1-5, 0 = never)
+  and plays (the Hint pick), so games run to the end. Grace times are shortened with `?grace=3&away=8`,
+  and `UI.wait` is sped up 6x.
+- The emulator applies `firebase.json`'s rules only to its default instance (`demo-landlord-default-rtdb`); the app uses
+  `ns=demo-landlord`, so `run.js` loads `tools/firebase/database.rules.json` into it first and checks that an
+  anonymous read is refused. (Earlier emulator tests, /tmp/t/*.js, ran with the rules off.)
+- Seats are shuffled at each game start (v3.22): find a player's seat with `seatOf(phone)`, a bot's with `botSeat()`.
+
+## Adding a scenario
+
+Append `['what it checks', async t => { ... }]` to `scenarios.js`. Each scenario starts with an empty table.
+Typical shape: `const ps = await table(t, ['Ann', 'Ben'])` (first one hosts), `await startAll(t, ps, { Ann: { on: false } })`,
+then wait on the database (`meta()`, `game()`, `log()`, `db.get('subs/' + seat)`) and the phones (`screen()`, `toasts()`,
+`seatNames()`, `lobbyText()`), and finish with `await t.gameEnds(ps)`. Page errors fail a scenario.

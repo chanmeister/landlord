@@ -55,6 +55,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
+- Multiplayer: `tools/mptest/` (see its README): 30 scenarios with real browser phones on the Firebase emulators, rules loaded.
+  `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
 - v1.80–v1.82 (part 14): bots Mandy, Nick, Alice; 5 of 8 drawn each game; scores keep running for everyone; level names; level 0/10 bidding.
@@ -372,6 +374,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   note `UI.localRect` has no right/bottom) toggles `#center.dropzone` (gold dashed) and `.card.toplay`; reordering stops once the
   pointer is 20px above the hand. Release there -> `dropPlay`: restores the pre-drag order/sort, checks it beats the target (else toast,
   card goes back), sets sel = that card and calls #btnPlay's onclick (same path as Play). Test /tmp/t/drag.js (Playwright 400x800).
+- Test suite (20 Dec, no app change): tools/mptest, 30 multiplayer scenarios (full tables, watchers + claims, drop/reload/away/
+  2nd tab, leave + take back, host leaves mid-bid / at the middle cards / drops / changes twice, adopt, Take over, versions, End game,
+  auto-end, name clash, seat races). Found: (1) the emulator applied the rules only to `demo-landlord-default-rtdb`, so every earlier
+  /tmp/t test ran with rules OFF; run.js now loads them into ns=demo-landlord. (2) BUG, open: after the host DROPS mid-game, the new
+  host (takeHost txn) often never sees other players' moves (5 of 6 runs stalled; scenario 16). Its `actions` listener stays empty
+  while Net.get('table/actions') works: the txn fires the meta listener locally before the server commits, `hostChanged` restarts,
+  and the listen on actions (host-only read) is refused and dropped silently (Net.on has no cancel callback). Fix idea: wait for the
+  server's hostUid (or txn applyLocally false) before listening, or re-listen on cancel. Host leaving on purpose (handOff) is fine.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
