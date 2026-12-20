@@ -1,0 +1,4 @@
+Landlord bug report (v3.44, game 2, play 122)
+Replay step 122 of 130, trick 10
+Minor visual bug, when Alice plays her tennis full house over Chucky's 3 full house it flies from her hand to the pot.  But then it quickly shows the 3 full house again before showing Alice's hand.  It's a blink that doesn't need to happen
+LL3-IjkmUcPiqDQ3tzK6QZMc8.vR-i6tH6xw3BpX2zNffnRqBP9p6Inx9MBmej8hMuY8Juq9OmAkgOiRhAgCiGVCMCCMCA6wCwBcBkBHAXwEf.AMAEBwDwEwN.8LNwln.C2f.AMDwPwFf8H..A8A0C8Gf.AXAEBHBf.ygBtuUAAASoiO7..EuEA.4p8LNxV.8j-Fs.-QAAFIRGd.-AgS6
