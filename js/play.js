@@ -551,6 +551,8 @@ const PlayMode = (() => {
   function setupHandInput() {
     const hand = $('#hand');
     hand.style.touchAction = 'none';
+    // no tap gesture on the hand (we use pointer events), so Chrome's Touch to Search can't fire on a card
+    hand.addEventListener('touchstart', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     let drag = null;
     hand.addEventListener('pointerdown', e => {
       const el = e.target.closest && e.target.closest('#hand > .card'); if (!el) return;

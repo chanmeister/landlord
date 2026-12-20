@@ -323,6 +323,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   clears subs/claims. Rules: meta also writable by a non-host making itself host with an appVersion different from the old
   host's presence ver (Vincent must paste the rules again). Test /tmp/t/take.js (old host present at 3.00 -> B takes over,
   game ended, A back in the lobby), 0 errors.
+- v3.13 (Vincent: Touch to Search still popped up when touching his cards): v2.17's user-select:none isn't enough; Chrome
+  opens it for an "unhandled tap" on a text node (card ranks are text) unless the node is inside a focusable element or ARIA widget.
+  ui.js `cardEl` gives every card role="button"; play.js `setupHandInput` cancels touchstart on #hand (the hand runs on pointer
+  events, so no tap gesture reaches Chrome). Tested (Playwright, Pixel 7 touch): tap selects/deselects, drag reorders, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

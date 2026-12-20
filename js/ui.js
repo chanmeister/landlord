@@ -24,16 +24,17 @@ const UI = (() => {
   const L = Engine.LABEL;
   const RED_SUITS = { '♥': 1, '♦': 1 };
 
+  // role=button: Chrome on Android won't open Touch to Search for a tap inside an ARIA widget (card ranks are text)
   function cardEl(c, size = '', faceDown = false) {
-    if (faceDown) return h('div', { class: `card back ${size}` });
+    if (faceDown) return h('div', { class: `card back ${size}`, role: 'button' });
     if (c.p >= 16) {
       const red = c.p === 17;
-      return h('div', { class: `card joker ${size} ${red ? 'red' : ''}`, 'data-id': c.id },
+      return h('div', { class: `card joker ${size} ${red ? 'red' : ''}`, 'data-id': c.id, role: 'button' },
         h('div', { class: 'r' }, 'JOKER'), h('div', { class: 'big' }, red ? '★' : '☆'));
     }
     const suit = c.suit || '';
     const sc = suit === '♣' ? 'club' : suit === '♦' ? 'diamond' : '';
-    return h('div', { class: `card ${size} ${RED_SUITS[suit] ? 'red' : ''} ${sc}`, 'data-id': c.id },
+    return h('div', { class: `card ${size} ${RED_SUITS[suit] ? 'red' : ''} ${sc}`, 'data-id': c.id, role: 'button' },
       h('div', { class: 'r' }, L[c.p]), h('div', { class: 's' }, suit), h('div', { class: 'big' }, suit || L[c.p]));
   }
 
