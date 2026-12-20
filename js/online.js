@@ -162,11 +162,28 @@ const Online = (() => {
   }
   // Every second: the host puts bots in for players who have been gone for GRACE and hands out claimed seats;
   // the other players take over as host if the host has been gone for GRACE.
+  let noHostSince = 0, adopting = false;
   function watch() {
     if (!uid || !meta) return;
     // My own presence vanished while I'm still here (another tab or window of this browser closed and took it with it,
     // or a brief network drop): put it back at once, so nobody thinks I left.
     if (here && conn && !presence[uid] && Date.now() - lastHello > 2000) { lastHello = Date.now(); hello(); }
+    // Between games with no host at the table (they went Home, or closed the app): the first phone here quietly becomes
+    // the host and stamps its version, so nobody is told to wait for a host who isn't there (v3.20).
+    if (here && conn && meta.phase !== 'play' && meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
+      if (!noHostSince) noHostSince = Date.now();
+      else if (Date.now() - noHostSince > 3000 && !adopting) {
+        adopting = true; const old = meta.hostUid;
+        Net.txn(T + '/meta', cur => cur && cur.hostUid === old && cur.phase !== 'play' ? { ...cur, hostUid: uid, appVersion: APP_VERSION } : undefined)
+          .catch(e => console.error('adopt', e)).then(() => { adopting = false; noHostSince = 0; });
+      }
+    } else noHostSince = 0;
+    // Host, between games: bot seats carry the host's current bot names (seats saved before the -bot rename kept "Maz").
+    if (amHost() && meta.phase !== 'play') {
+      const all = Bots.list(), up = {};
+      for (let i = 0; i < 6; i++) { const st = seats[i]; if (st && st.kind === 'bot' && all[st.bot] && st.name !== all[st.bot].name) up['seats/' + i + '/name'] = all[st.bot].name; }
+      if (Object.keys(up).length) Net.update(T, up).catch(e => console.error('botNames', e));
+    }
     // Safety net: I'm in the running game but not at its table (a missed update): join it.
     const gs = gameInfo && gameInfo.uids && gameInfo.no === meta.gameNo ? gameInfo.uids.indexOf(uid) : -1;
     if (here && gs >= 0 && subs[gs] !== 'left' && meta.appVersion === APP_VERSION && running !== meta.gameNo && !joining && meta.phase === 'play' && $('#play').classList.contains('hidden')) maybeJoin().catch(e => console.error('join', e));
@@ -278,7 +295,8 @@ const Online = (() => {
     if (!scr || scr.classList.contains('hidden') || !uid) return;
     const phase = meta ? meta.phase : 'lobby', mine = seatOf(uid), hostHere = meta && presence[meta.hostUid];
     const busy = phase === 'play';
-    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost();
+    // A table version only matters while its host is here or a game runs (a host who went Home isn't hosting any more).
+    const verBad = meta && meta.appVersion && meta.appVersion !== APP_VERSION && !amHost() && (hostHere || phase === 'play');
     const inGame = busy && gameInfo && gameInfo.uids && gameInfo.uids.includes(uid);
     const canClaim = busy && !inGame && !verBad && gameInfo && gameInfo.no === meta.gameNo;
     const status = !meta ? 'Opening the table…' : busy ? `Game ${meta.gameNo} in progress` : meta.gameNo ? `Between games (game ${meta.gameNo} finished)` : 'Waiting for players';

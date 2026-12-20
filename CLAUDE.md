@@ -354,6 +354,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `_rename` renames saved bots still on an old default name, and `renameScores` moves botScores/botRounds keys ('bot:Maz' -> 'bot:Maz-bot').
   `Bots.bare(n)` strips -bot; online.js `lc` uses it, so a player called Maz still swaps out Maz-bot (v3.16). history.js NAMES unchanged
   (4-bit index, full): -bot names go into codes as text (a few chars longer). Tests /tmp/t/ren.js (migration), name.js, shot.js (screens).
+- v3.20 (Vincent: "the host has an older version" showed after the host had gone Home and updated; lobby bots kept old names):
+  online.js `verBad` only counts while the host is present or a game runs; `watch()`: between games, when the host's presence has
+  been gone 3 s (`noHostSince`), the first phone at the table takes host by txn (only if hostUid unchanged and not in play) and stamps
+  its version; the host also renames bot seats to its current `Bots.list()` names (seats saved before v3.19 said "Maz").
+  Test /tmp/t/adopt.js (meta host 'ghost' on 3.00, Ben opens: no warning, Ben hosts at his version, seat "Maz" -> "Maz-bot").
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
