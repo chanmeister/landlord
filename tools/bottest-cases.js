@@ -85,5 +85,10 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     // it to Nick, whose likely cover (an A) still lets the landlord in with any 2/joker.
     { name: 'g59 Chucky defends the K with a 2', ctx: () => fromCode(R + '2026-12-20-g59-p0-8f7fg.txt', 61), expect: { play: '2' } },
     { name: 'g59 Brenda defends the K with a 2', ctx: () => fromCode(R + '2026-12-20-g59-p0-8f7fg.txt', 64), expect: { play: '2' } },
+    // ---- v3.48 (g69): Maz (bidder) holds 10 + an unbeatable joker bomb + a 9-card straight: shed the 10 on Vincent's
+    // single 6 (sure finish), not the red joker. Later, with only 2..10 left, don't break the straight to beat a racing
+    // farmer's 6-card straight (it left 2 3 4 she could never shed).
+    { name: 'g69 Maz sheds the 10, keeps the joker bomb', ctx: () => fromCode(R + '2026-12-20-g69-p127-as6kj.txt', 66), expect: { play: '10' } },
+    { name: 'g69 Maz keeps her 9-card straight whole', ctx: () => fromCode(R + '2026-12-20-g69-p127-as6kj.txt', 90), expect: { play: 'pass' } },
   ];
 };

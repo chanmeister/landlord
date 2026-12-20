@@ -526,6 +526,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   itself at the normal pace (`delay()` per seat, Pass bubble), your seat too (no buttons); online each phone does it for its own
   seat (net.mine) and the host for bots, other seats come through net.other/the log as before. The bomb toast adds "Nobody can
   beat it, so everyone passes." (3.5 s) and says "You play" for you. Test /tmp/ab/t.js (playDeal with jokers dealt to you or a bot).
+- v3.48 (bug reports g69 x3, Vincent): Maz (bidder) held 10 + sj BJ + a 9-card straight 2..10 (2 low) and put BJ on his
+  single 6 (joker-split "making a run" branch, fired because Nick on 5 cards was nearOut). ai.js `choosePlay`, after the v3.33
+  rule: with an unbeatable joker bomb, a non-bomb follow that leaves bomb + <= 1 play is a sure finish: shed it ("Shed your
+  single 10: then nobody can beat your joker bomb..."). Later she broke 2..10 to beat his 6-straight on a racing read only,
+  leaving 2 3 4: follow section, `breaks && racingOnly` now passes when my plan is <= 2 plays and breaking adds plays, or a
+  teammate after me has coverChance >= 0.6 - 0.15*aggr. Her pass on the A then 2 on the J (2 3 4 left) was look-ahead
+  (pass ~38% vs 2 ~19%); a symptom of the break, not changed. 2 bottest cases (24 pass). Sims 300 look-ahead off old/new:
+  0 illegal/errors, teammate bombs not out 5/5 -> 10/5 (seeds 7/11, games diverge; normal range ~1-9), landlords ~same.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -358,6 +358,17 @@ const AI = (() => {
         const jb = E.allPlays(ctx.hand, ctx.target).find(c => c.type === 'jokerbomb' && (c.key[0] >= 1 || reds >= 2) &&
           plan(removeCards(ctx.hand, c.cards)).length <= 1);
         if (jb) return { play: jb, why: 'Nobody can beat this joker bomb: play it, then lead your last play to go out.' };
+        // Bug report g69 (Vincent): Maz held 10 + an unbeatable joker bomb + a 9-card straight and put her red joker on a
+        // single 6. Shedding the 10 there leaves bomb + one play: a sure finish whether the 10 holds or not.
+        if (!E.isBomb(ctx.target)) {
+          const jbAny = E.allPlays(ctx.hand).find(c => c.type === 'jokerbomb' && (c.key[0] >= 1 || reds >= 2));
+          if (jbAny) {
+            const rest = removeCards(ctx.hand, jbAny.cards);
+            const shed = E.allPlays(rest, ctx.target).filter(c => !E.isBomb(c) && plan(removeCards(rest, c.cards)).length <= 1)
+              .sort((a, b) => a.key[0] - b.key[0])[0];
+            if (shed) return { play: shed, why: `Shed your ${E.describe(shed).replace(/^./, x => x.toLowerCase())}: then nobody can beat your joker bomb, and your last play goes out after it.` };
+          }
+        }
       }
       const r = choosePlayInner(ctx);
       // Part 30: say so when a joker goes as a single because the bomb was split.
@@ -1257,6 +1268,15 @@ const AI = (() => {
       const breaks = best.cost > baseCost + 0.3;
       const tgtTop = target.key ? target.key[0] : 0;
       if (race && best.cost <= baseCost + 0.6) return { play: best.c, why: `${raceWhy}: take the lead so you can keep shedding.` };
+      // Bug report g69 (Vincent): Maz broke her 9-card straight (one play from going out) to beat a racing farmer's
+      // 6-card straight, leaving 2 3 4 she could never shed. On a racing read only (not a low card count), keep a hand
+      // that's close to going out, or leave it to a teammate who acts later and can likely cover it.
+      if (breaks && racingOnly) {
+        const nowN = plan(hand).length, afterN = plan(removeCards(hand, best.c.cards)).length;
+        if (nowN <= 2 && afterN > nowN) return { play: null, why: `Beating this would break up a hand that's ${nowN === 1 ? 'one play' : 'two plays'} from going out: keep it and wait for the lead.` };
+        const mateCov = friendsAfter.filter(s => ctx.counts[s] > 0).find(s => coverChance(s, target) >= 0.6 - 0.15 * aggr);
+        if (mateCov != null) return { play: null, why: `An opponent looks like they're racing, but a teammate after you can likely beat this: keep your hand whole.` };
+      }
       if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: !breaks ? 'Beats it using cards you would play anyway.' : racingOnly ? 'An opponent looks like they\'re racing, so contest it even if it breaks a set.' : danger ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'A high play is on the table: contest it now even if it breaks a set, or they keep the lead.' };
       if (friendsAfter.length && !danger) return { play: null, why: 'Beating this would break up your hand; teammates still get a chance.' };
       if (best.cost <= baseCost + 1.2) return { play: best.c, why: 'Take control of the trick.' };
