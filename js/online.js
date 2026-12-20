@@ -94,6 +94,7 @@ const Online = (() => {
     if (!t || !t.committed) { toast('Someone else took that seat'); return; }
     if (old >= 0 && old !== i) Net.remove(T + '/seats/' + old);
   }
+  const lc = x => String(x || '').trim().toLowerCase();
   const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
   const stand = () => { const s = seatOf(uid); if (s >= 0) Net.remove(T + '/seats/' + s); };
 
@@ -235,8 +236,8 @@ const Online = (() => {
   async function toBot(a) {
     if (handing[a]) return;
     handing[a] = true;
-    const gi = gameInfo, all = Bots.list(), taken = new Set(gi.names);
-    const pool = all.map((b, i) => i).filter(i => !taken.has(all[i].name));
+    const gi = gameInfo, all = Bots.list(), taken = new Set(gi.names.map(lc));
+    const pool = all.map((b, i) => i).filter(i => !taken.has(lc(all[i].name)));
     const b = pool.length ? pool[Math.floor(Math.random() * pool.length)] : 0;
     const up = { ['game/kinds/' + a]: 'bot', ['game/uids/' + a]: '', ['game/names/' + a]: all[b].name, ['game/bots/' + a]: b,
       ['seats/' + a]: { kind: 'bot', name: all[b].name, bot: b }, ['subs/' + a]: null, ['priv/' + a]: null, ['actions/' + a]: null };
@@ -317,13 +318,16 @@ const Online = (() => {
     const old = Object.values(seats).filter(s => s.kind === 'human' && presence[s.uid] && presence[s.uid].ver !== APP_VERSION).map(s => s.name);
     if (old.length) { toast(`${old.join(', ')} must close and reopen the app to update first`); return; }
     // Bots fill the empty seats: a random draw of the bots not already at the table.
-    const all = Bots.list(), taken = new Set(Object.values(seats).filter(s => s.kind === 'bot').map(s => s.name));
-    const pool = all.map((b, i) => i).filter(i => !taken.has(all[i].name));
-    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const st = {};
     // A player who has gone (closed the app, or went back to the home screen) loses their seat: a bot gets it.
     const gone = i => seats[i] && seats[i].kind === 'human' && seats[i].uid !== uid && !presence[seats[i].uid];
-    for (let i = 0; i < 6; i++) st[i] = (!gone(i) && seats[i]) || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
+    // No bot shares a player's name (a player called Maz means no Maz bot at the table).
+    const humans = new Set([0, 1, 2, 3, 4, 5].filter(i => seats[i] && seats[i].kind === 'human' && !gone(i)).map(i => lc(seats[i].name)));
+    const clash = i => seats[i] && seats[i].kind === 'bot' && humans.has(lc(seats[i].name));
+    const all = Bots.list(), taken = new Set([...humans, ...Object.values(seats).filter(s => s.kind === 'bot').map(s => lc(s.name))]);
+    const pool = all.map((b, i) => i).filter(i => !taken.has(lc(all[i].name)));
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const st = {};
+    for (let i = 0; i < 6; i++) st[i] = (!gone(i) && !clash(i) && seats[i]) || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
     const no = (meta.gameNo || 0) + 1, dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
     my = mine;
     hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;

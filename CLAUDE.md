@@ -335,6 +335,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   B hosts at once, game goes on), end4.js, take.js, kit.js (non-host partner leaves at the middle cards and takes the seat back), 0 errors.
 - v3.15 (Vincent): Live game helper and the home 🚧 Work in progress section removed (js/helper.js, #helper, its CSS,
   sw.js FILES; CACHE landlord-v5). Old saved `helper`/`helperUndo` keys in Store are left alone (unused).
+- v3.16 (Vincent: a player named like a bot means that bot doesn't play): online.js `startGame` drops bots whose name matches
+  a seated player's (case-insensitive, `lc`) from the draw and replaces a seated bot that clashes; `toBot` also skips player names.
+  Test /tmp/t/name.js (Ben named "maz", Maz bot seated -> replaced, never two Maz), 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
