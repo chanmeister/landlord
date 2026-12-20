@@ -1,0 +1,81 @@
+/* Bot regression cases for tools/bottest.js. One entry per fixed bug / strategy tweak.
+ * Position from a game code: ctx: () => fromCode(<bug-report path or LL code>, <play number as tools/rp.js prints it>).
+ * Hand-built position: ctx: () => built({...}) (see bottest.js). Expectations (all optional, all must hold):
+ *   play: 'A A A 6 6' | 'pass' (exact ranks, any order), notPass, not: 'K K K K' | ['pass', ...], type: 'single'|'fullhouse'|...,
+ *   n: card count, maxRank: 'A' (no card above), noBomb, why: /regex/, test: (combo, result, ctx) => bool.
+ * Keep expectations as loose as the fix allows (e.g. "a single below 2", not one exact card) so harmless tweaks don't fail them. */
+'use strict';
+// Vincent's games quoted in CLAUDE.md (v1.99 LL3 game, to-do item 6 Mandy LL2 game).
+const V199 = 'LL3-JanJILGAgXVF-rn2nL9ggLKzVkfw0sKmrHuFsIbazD-kInI1dyMMdwrIkElHU7YGMGQgxBQG6Bk0xk0wc4oAAOc.8UaIkT.8ILwlUE.f.AEB38G..A0CQf.8IvBGuErwlH.wBwXB0FwH.wwjEf.CDfC1SoiREf.AMBBX.wgvwiMXuYDf.wQ..wf.BC..QAAqg';
+const MANDY = 'LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o';
+const R = 'bug-reports/fixed/';
+
+module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
+  // Part 20b sim position (seed 7): May (farmer, 3 cards) led a single 3. Chucky bidder, Nick his partner on 1 card (a Q).
+  // 3 jokers and four 2s already played. Seats act 0 -> 5.
+  const p20b = (me, extra = {}) => built({
+    seats: [
+      { name: 'May', team: 'T', hand: '9 K' },
+      { name: 'Chucky', team: 'L', hand: '4 4 4 4 4 5 5 6 6 7 7 8 8 10 Q' },
+      { name: 'Mandy', team: 'T', hand: '3 3 3 3 9 10 K K A 2' },
+      { name: 'Jono', team: 'T', hand: 8 },
+      { name: 'Nick', team: 'L', hand: 'Q' },
+      { name: 'Alice', team: 'T', hand: 6 },
+    ],
+    me, bidder: 1, bid: 5, target: '3', lastSeat: 0, seen: 'sj sj BJ 2 2 2 2', history: [[0, '3']], ...extra,
+  });
+
+  // Replays the bids of a code up to `name`'s turn and asks the bot for its bid (open: as if nobody had bid yet).
+  const bidAt = (code, name, test, open) => () => {
+    const rec = History.fromCode(code);
+    const g = Game.create({ dir: rec.dir, firstBidder: rec.firstBidder });
+    g.hands = rec.hands.map(h => h.slice());
+    const s = rec.names.findIndex(n => n.toLowerCase().startsWith(name.toLowerCase()));
+    for (const b of rec.bids) { if (b.seat === s) break; Game.placeBid(g, b.seat, b.amount); }
+    const got = AI.bid(g.hands[s], open ? 0 : g.highBid, () => 0.5, prof(rec.names[s]));
+    return { got, ok: test(got), err: 'bid ' + got };
+  };
+
+  return [
+    // ---- v1.95 / part 20b finding 1: block a 1-card opponent with a high non-bomb single (A or 2: v1.97 takes the lowest
+    // that very likely holds), not the 3333 bomb.
+    { name: 'p20b Mandy blocks Nick with A/2, not 3333', ctx: () => p20b(2, { history: [[0, '3'], [1, null]] }),
+      expect: { type: 'single', noBomb: true, test: c => !!c && c.cards[0].p >= 14 } },
+    // ---- v3.06 / part 20b finding 4: landlord sheds his lowest true single when a farmer acts between him and his partner.
+    { name: 'p20b Chucky sheds his 10 on May\'s 3', ctx: () => p20b(1), expect: { play: '10' } },
+
+    // ---- v2.00: Brenda (sj sj BJ) plays a spare joker single on Vincent's 2 and keeps the bomb.
+    { name: 'v1.99 game: Brenda plays a spare joker on a 2', ctx: () => fromCode(V199, 28), expect: { type: 'single', test: c => !!c && c.cards[0].p >= 16 } },
+    // ---- v2.00/v2.01: Maz (4444 + 6666, level 7) opens at 3 or more instead of passing (in the real game Vincent had bid 3 first).
+    { name: 'v1.99 game: Maz opens with two bombs', bid: bidAt(V199, 'Maz', b => b >= 3, true) },
+
+    // ---- v2.02 (to-do item 6): Mandy leaves a racing teammate's trick alone (no 223344 on Vincent's run).
+    { name: 'Mandy game: no overtaking racing Vincent', ctx: () => fromCode(MANDY, 44), expect: { play: 'pass' } },
+
+    // ---- v3.01/v3.02/v3.04 (report g1): Maz follows Vincent's full houses with her AAA full house.
+    { name: 'g1 Maz follows 33999 with a full house', ctx: () => fromCode(R + '2026-12-19-g1-p0-mdjhu.txt', 76), expect: { notPass: true, type: 'fullhouse', noBomb: true } },
+    { name: 'g1 Maz follows QQQ66 with a full house', ctx: () => fromCode(R + '2026-12-19-g1-p0-mdjhu.txt', 82), expect: { notPass: true, type: 'fullhouse', noBomb: true } },
+
+    // ---- v3.32 (g7): teammate on 1 card plays right after Maz: leave the J to them, don't K it.
+    { name: 'g7 Maz leaves Chucky\'s J to Vincent on 1 card', ctx: () => fromCode(R + '2026-12-20-g7-p0-9lqmh.txt', 115), expect: { play: 'pass' } },
+    // ---- v3.32 (g10): feed a 1-card teammate the lowest single.
+    { name: 'g10 Maz feeds Vincent a low single (#97)', ctx: () => fromCode(R + '2026-12-20-g10-p0-004fu.txt', 97), expect: { type: 'single', maxRank: '6' } },
+    { name: 'g10 Maz feeds Vincent a low single (#115)', ctx: () => fromCode(R + '2026-12-20-g10-p0-004fu.txt', 115), expect: { type: 'single', maxRank: '6' } },
+    // ---- v3.32 (g33): black jokers split when both reds are gone: one joker on the 2, not the bomb.
+    { name: 'g33 Chucky splits the black jokers', ctx: () => fromCode(R + '2026-12-20-g33-p0-bltot.txt', 103), expect: { type: 'single', test: c => !!c && c.cards[0].p === 16 } },
+    // ---- v3.32/v3.33 (g41): joker bomb + one play left: bomb any trick and go out.
+    { name: 'g41 Mandy joker-bombs the K', ctx: () => fromCode(R + '2026-12-20-g41-p100-fe71y.txt', 86), expect: { play: 'sj BJ' } },
+    { name: 'g41 Mandy joker-bombs the 2', ctx: () => fromCode(R + '2026-12-20-g41-p100-fe71y.txt', 92), expect: { play: 'sj BJ' } },
+    // ---- v3.35 (g46): the rules (look-ahead off) play the J on Nick's 9.
+    { name: 'g46 Jono plays J on the 9', ctx: () => fromCode(R + '2026-12-20-g46-p159-i7zxk.txt', 147), expect: { play: 'J' } },
+    // ---- v3.36 (g50): feed Vincent (1 card) a single, not the 66.
+    { name: 'g50 Nick feeds a single, not 66', ctx: () => fromCode(R + '2026-12-20-g50-p0-wz00o.txt', 89), expect: { type: 'single', not: '6 6', maxRank: '9' } },
+
+    // ---- v3.43 (g55): farmers shed a spare low single on a teammate's 5 on trick 1 (a landlord beats it anyway).
+    { name: 'g55 Jono sheds on Brenda\'s 5', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 2), expect: { type: 'single', maxRank: 'A' } },
+    { name: 'g55 Nick sheds on Brenda\'s 5', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 4), expect: { type: 'single', maxRank: 'A' } },
+    // Guard for v3.43: the same farmer doesn't shed over a teammate who looks like they're racing (v2.02 above) ...
+    // ... and never spends a 2 or a joker to "shed".
+    { name: 'g55 Jono keeps his 2 and joker', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 2), expect: { test: c => !c || c.cards.every(x => x.p < 15) } },
+  ];
+};

@@ -392,6 +392,8 @@ const AI = (() => {
      (each player gets the number of cards they hold), play every deal to the end with quick rules, and
      choose the move that wins most often for the bot's team. Bots only use what they've seen. ---- */
   const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false, feedFirst: true };
+  // v3.43 free shed on a teammate's low play: gain = how much the shed must improve the hand cost (minus aggr x aggr), fc = landlord follow chance.
+  const TSHED = { on: true, gain: 0.4, aggr: 0.15, fc: 0.5 };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -1212,6 +1214,19 @@ const AI = (() => {
       // let the teammate win the trick, unless we can almost go out cheaply
       const cheap = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost - 1 && removeCards(hand, x.c.cards).length <= 3);
       if (cheap && ctx.counts[lastSeat] > 3) return { play: cheap.c, why: 'Your teammate is winning, but this sets you up to go out.' };
+      // v3.43 (bug report g55): a teammate's low play that a landlord will likely beat anyway is a free chance to shed a
+      // spare (a plan combo of its own, no 2/joker/bomb) that leaves my hand better off. It also raises the bar for the landlords.
+      // Not when the teammate looks like they're racing (left alone above) or is nearly out (they want to win it).
+      if (TSHED.on && myTeam === 'T' && !E.isBomb(target) && ctx.counts[lastSeat] > 2 && raceRead(lastSeat) < 0.45 + 0.2 * aggr) {
+        const lords = ctx.order.filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+        const fcL = lords.length ? followChance(target, lords) : 0;
+        const pk = c => c.cards.map(x => x.p).sort((a, b) => a - b).join();
+        const own = new Set(plan(hand).filter(d => !E.isBomb(d) && d.n === target.n).map(pk));
+        const gain = TSHED.gain - TSHED.aggr * aggr;
+        const sp = scored.filter(x => !E.isBomb(x.c) && x.c.key[0] < 15 && !x.c.cards.some(c => c.p >= 15)
+          && x.cost <= baseCost - gain && own.has(pk(x.c))).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
+        if (sp && fcL >= TSHED.fc) return { play: sp.c, why: `A landlord will likely beat your teammate's play anyway: shed your spare ${lc(E.describe(sp.c))} on it for free.` };
+      }
       return { play: null, why: 'Your teammate is winning this trick, so pass.' };
     }
 
@@ -1277,7 +1292,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED };
 })();
 if (false) module.exports = AI;
 

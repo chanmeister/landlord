@@ -22,6 +22,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 2. `list_files` on the artifact, check the repo's files match its sha256 (so nothing is overwritten), publish only the changed files with `publish_files` and the current `base_version`.
 3. Commit as Claude and push the same change: `git -c push.negotiate=true push origin HEAD`. Fetch/rebase first if behind.
 4. Adding or removing a file: update `FILES` and bump `CACHE` in `sw.js`.
+5. Bot logic (ai.js) changes: `node tools/bottest.js` must pass (all cases), and add a case for every bot fix.
 
 ## Files (`js/`)
 | File | What |
@@ -54,6 +55,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
+- Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
+  (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
+  3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
 - Multiplayer: `tools/mptest/` (see its README): 47 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
@@ -495,6 +499,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   not in the rotated view or when pinch-zoomed); `.modal-bg` inset uses them, so every dialog fits above the keyboard, and
   `showField` scrolls the focused input inside its .modal. Table layout unchanged (no interactive-widget=resizes-content: a
   shorter window could flip Auto to landscape). Test /tmp/kb/t.js (Pixel 7, fake visualViewport): note box + buttons stay visible.
+- v3.43 (bug report g55, Vincent: "both Jono and Nick pass on the single 5 on the very first trick"): NOT a recent break
+  (v3.06-v3.42 all pass there; rules only ever shed on a teammate's trick when racing). ai.js `TSHED`: a farmer on a teammate's
+  non-bomb trick (teammate not racing, 3+ cards) sheds its lowest spare (own plan combo of that size, no 2/joker/bomb) whose
+  play leaves the hand cost >= 0.4 - 0.15*aggr better, when followChance(target, landlords) >= 0.5. g55: Jono 8, Nick Q
+  (Vincent himself played 8). Sims 300 seeds 7/11 look-ahead off: 0 illegal/errors, teammate bombs not out 7/7 -> 5/7, landlords
+  at bid 3+ pooled 51% -> 50% (noise). New `tools/bottest.js` + `bottest-cases.js` (18 cases: part 20b, v1.99 game, Mandy LL2,
+  reports g1/g7/g10/g33/g41/g46/g50/g55); v3.06's ai.js fails 9 of them, v3.42's fails the 2 g55 ones.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
