@@ -1061,7 +1061,9 @@ const AI = (() => {
       const mate = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).find(s => ctx.teamOf(s) === myTeam && ctx.counts[s] > 0);
       // Only bet on a teammate who could plausibly cover it (less so one who already passed on a hand like this).
       // How likely the teammate covers is a read; how much the bot bets on it is its aggression (Maniac from 25%, level 7 43%).
-      if (mate != null && coverChance(mate, target) >= 0.55 - 0.3 * aggr)
+      // v3.44 (g55, Vincent: "play to defend!"): the more likely the holder goes out from the lead, the surer the cover must be
+      // (Jono passed Chucky's 10-card run, bidder left on 5 cards: out ~62% from the lead, on a 32% cover read).
+      if (mate != null && coverChance(mate, target) >= 0.55 - 0.3 * aggr + 0.5 * Math.max(0, holdT - nearThr))
         return { play: null, why: 'Aggressive gamble: an opponent is nearly out, but a teammate plays after you on this trick. Keep your cards and bet they cover it.' };
     }
     if (finishers.length || oppHolds) {

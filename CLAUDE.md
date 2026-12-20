@@ -504,8 +504,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   non-bomb trick (teammate not racing, 3+ cards) sheds its lowest spare (own plan combo of that size, no 2/joker/bomb) whose
   play leaves the hand cost >= 0.4 - 0.15*aggr better, when followChance(target, landlords) >= 0.5. g55: Jono 8, Nick Q
   (Vincent himself played 8). Sims 300 seeds 7/11 look-ahead off: 0 illegal/errors, teammate bombs not out 7/7 -> 5/7, landlords
-  at bid 3+ pooled 51% -> 50% (noise). New `tools/bottest.js` + `bottest-cases.js` (19 cases: part 20b, v1.99 game, Mandy LL2,
+  at bid 3+ pooled 51% -> 50% (noise). New `tools/bottest.js` + `bottest-cases.js` (19 cases, 20 after v3.44: part 20b, v1.99 game, Mandy LL2,
   reports g1/g7/g10/g33/g41/g46/g50/g55); v3.06's ai.js fails 9 of them, v3.42's fails the 2 g55 ones.
+- v3.44 (g55, Vincent: "play to defend!"): Jono (4444) passed Chucky's 10-card pair run that left the bidder on 5 cards with the
+  lead (outIfLead 0.62) on the "Aggressive gamble" (bet teammate Nick covers, coverChance 0.32 vs bar 0.31); Chucky went out next.
+  ai.js: the gamble bar rises by 0.5 x max(0, holdT - nearThr), so a likely finisher gets defended; Jono now bombs. bottest case
+  added (20). Sims 300 seeds 7/11: 0 illegal/errors, teammate bombs not out 5/7 -> 5/7, seed 11 identical, seed 7 landlords ~same.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
