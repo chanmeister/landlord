@@ -327,6 +327,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   opens it for an "unhandled tap" on a text node (card ranks are text) unless the node is inside a focusable element or ARIA widget.
   ui.js `cardEl` gives every card role="button"; play.js `setupHandInput` cancels touchstart on #hand (the hand runs on pointer
   events, so no tap gesture reaches Chrome). Tested (Playwright, Pixel 7 touch): tap selects/deselects, drag reorders, 0 errors.
+- v3.14 (Vincent: the host left mid-bid and the game stuck; also stuck at the middle cards after leaving): online.js `handOff()`:
+  a host leaving a running game (‹ to the lobby via `api.lobby`, or ‹ Home via `close`) hands meta.hostUid straight to the first
+  present same-version human still playing (no GRACE wait), or ends the game if there is none; the new host restarts from
+  `secret` and `toBot`s the old host's seat. `api.lobby` now clears `running` BEFORE the hand-off (the host-change listener
+  pulled the leaver back in). play.js `leave()` online: "Leave this game?" with Cancel / ⏹ End game (host only, `api.endHere`)
+  / Leave. `netAvatar` toast names the player who left (not the bot). Tests /tmp/t/hostleave.js (host leaves during bidding:
+  B hosts at once, game goes on), end4.js, take.js, kit.js (non-host partner leaves at the middle cards and takes the seat back), 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -319,13 +319,14 @@ const PlayMode = (() => {
     if (!tn || tn.nodeType !== 3) return;
     const bot = net.isBot(s), face = bot ? '🤖' : (label || '?')[0], key = (bot ? 'b:' : 'h:') + label;
     if (avKey[s] === key) return;
-    const first = avKey[s] == null; avKey[s] = key;
+    const prev = avKey[s], first = prev == null; avKey[s] = key;
+    const who = prev && prev.startsWith('h:') ? prev.slice(2) : label.replace(/^🤖 for /, '');
     if (first || tn.nodeValue === face) { tn.nodeValue = face; return; }
     if (!av.animate) { tn.nodeValue = face; return; }
     av.animate([{ transform: 'scale(1) rotateY(0)' }, { transform: 'scale(1.25) rotateY(90deg)' }], { duration: 250, easing: 'ease-in' }).onfinish = () => {
       tn.nodeValue = face;
       av.animate([{ transform: 'scale(1.25) rotateY(-90deg)' }, { transform: 'scale(1) rotateY(0)' }], { duration: 300, easing: 'ease-out' });
-      toast(bot ? `🤖 A bot plays for ${label.replace(/^🤖 for /, '')} now` : `👤 ${label} joined the table`);
+      toast(bot ? `🤖 A bot plays for ${who} now` : `👤 ${label} joined the table`);
     };
   }
   function updateSeats() {
@@ -1218,9 +1219,21 @@ const PlayMode = (() => {
   }
 
   async function leave() {
-    if (g && (g.phase === 'play' || g.phase === 'kitty' || g.phase === 'bidding')) {
-      if (!(await confirm('Leave this game?', 'The current hand will be abandoned. Scores from finished games are kept.', 'Leave'))) return;
+    const live = g && (g.phase === 'play' || g.phase === 'kitty' || g.phase === 'bidding');
+    if (live && net) { // online: a bot takes my seat; the host can also end the game for everyone
+      const ch = await new Promise(res => {
+        let m; const done = v => { res(v); m.close(); };
+        m = modal([h('h2', {}, 'Leave this game?'), h('p', { class: 'sub' }, 'A bot takes your seat and plays your hand.' + (net.host ? ' The game carries on with another player as host.' : '')),
+          h('div', { class: 'actions' }, h('button', { class: 'btn ghost', onclick: () => done(null) }, 'Cancel'),
+            net.host ? h('button', { class: 'btn', onclick: () => done('end') }, '⏹ End game') : null,
+            h('button', { class: 'btn red', onclick: () => done('leave') }, 'Leave'))], { center: true, onClose: () => res(null) });
+      });
+      if (!ch) return;
+      const n0 = net; stop();
+      if (ch === 'end') n0.endHere(); else n0.lobby();
+      return;
     }
+    if (live && !(await confirm('Leave this game?', 'The current hand will be abandoned. Scores from finished games are kept.', 'Leave'))) return;
     const n0 = net; stop();
     if (n0) n0.lobby(); else App.home();
   }

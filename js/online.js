@@ -63,6 +63,7 @@ const Online = (() => {
     here = false;
     if (meta && meta.phase !== 'play') stand();
     else if (meta && gameInfo && gameInfo.no === meta.gameNo) { const s = gameInfo.uids.indexOf(uid); if (s >= 0 && !subs[s]) Net.set(T + '/subs/' + s, 'left').catch(() => {}); }
+    handOff();
     Net.remove(T + '/presence/' + uid).catch(() => {});
     $('#online').classList.add('hidden'); App.home();
   }
@@ -198,6 +199,15 @@ const Online = (() => {
       if (active) emptySince = 0;
       else { emptySince = emptySince || t; if (t - emptySince >= GRACE) { emptySince = 0; endGame(false); } }
     } else emptySince = 0;
+  }
+  // The host leaves a running game: hand the host's job straight to another player who is here (no waiting for GRACE);
+  // with nobody else playing, end it (bots don't play on their own).
+  async function handOff() {
+    const gi = gameInfo;
+    if (!amHost() || !meta || meta.phase !== 'play' || !gi || gi.no !== meta.gameNo) return;
+    const next = [0, 1, 2, 3, 4, 5].filter(a => gi.kinds[a] === 'human' && gi.uids[a] && gi.uids[a] !== uid && !subs[a] && presence[gi.uids[a]] && presence[gi.uids[a]].ver === APP_VERSION).map(a => gi.uids[a])[0];
+    if (!next) { await endGame(false); return; }
+    await Net.txn(T + '/meta', cur => cur && cur.hostUid === uid ? { ...cur, hostUid: next } : undefined).catch(e => console.error('handOff', e));
   }
   // The host has gone, or runs an older version: anyone with the newer app can take over the table (ends a running game).
   function hostStale() {
@@ -455,11 +465,14 @@ const Online = (() => {
     },
     // Back to the lobby in the middle of a game: a bot plays for me until I come back (↩ Back to the game).
     lobby() {
-      if (meta && meta.phase === 'play' && gm && gm.no === meta.gameNo) Net.set(T + '/subs/' + my, 'left').catch(() => {});
-      running = 0; // not at the table any more: taking a seat again joins afresh
+      const leaving = meta && meta.phase === 'play' && gm && gm.no === meta.gameNo;
+      running = 0; // not at the table any more: taking a seat again joins afresh (and a host change doesn't pull me back in)
+      if (leaving) { Net.set(T + '/subs/' + my, 'left').catch(() => {}); handOff(); }
       open();
     },
     next() { startGame(); },
+    // The host ends the game for everyone from the table (‹ → End game).
+    endHere() { running = 0; endGame(false); open(); },
   };
 
   return { open, api };
