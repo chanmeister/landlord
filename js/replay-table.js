@@ -21,6 +21,7 @@ function PlayReplay(T) {
     nameOverride = rec.names.slice(); gameNo = rec.gameNo;
     sel = new Set(); custom = []; pending = new Set();
     document.body.classList.add('replaying');
+    UI.zoomable(true);
     build();
     $('#home').classList.add('hidden');
     $('#play').classList.remove('hidden'); $('#play').classList.add('replaying');
@@ -282,6 +283,7 @@ function PlayReplay(T) {
     document.querySelectorAll('.flyer').forEach(e => e.remove());
     document.body.classList.remove('replaying', 'bidphase');
     $('#play').classList.remove('replaying');
+    UI.zoomable(false);
     return opts;
   }
   function rpExit() { afterReplay(rpEnd()); }

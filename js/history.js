@@ -241,6 +241,7 @@ const Replay = (() => {
   function open(r, o = {}) {
     rec = r; opts = o; buildSteps(); i = 0;
     const scr = $('#replay');
+    UI.zoomable(true);
     scr.classList.remove('hidden');
     scr.innerHTML = '';
     const top = h('div', { class: 'topbar' },
@@ -337,7 +338,7 @@ const Replay = (() => {
   }
   function pause() { clearTimeout(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; }
   function toggle() { if (timer) pause(); else { if (i >= steps.length - 1) go(0, false); play(); } }
-  function close() { pause(); document.body.classList.remove('bidphase'); $('#replay').classList.add('hidden'); $('#replay').innerHTML = ''; }
+  function close() { pause(); UI.zoomable(false); document.body.classList.remove('bidphase'); $('#replay').classList.add('hidden'); $('#replay').innerHTML = ''; }
 
   function historyModal() {
     const items = History.list();

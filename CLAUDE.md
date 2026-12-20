@@ -476,6 +476,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   and sets it null; `rpEnd` puts it back only when returning to that game's results (opts.from 'game'). `net` added to the
   bridge. Test (Playwright, fake net via PlayMode.startNet + Proxy, then the g50 replay): old = his exact wrong names, new =
   Mandy/Chucky/Nick/Jono/Alice with letter avatars. The code itself was always right.
+- v3.38 (Vincent: can't always see the cards; pinch zoom in replays only, live play stays fixed): ui.js `zoomable(on)` (on in
+  replay-table.js `replay` and history.js `open`; off in `rpEnd`, `close`, play.js `stop`/`start`). Own touch handling, not the
+  browser's (dynamic viewport meta changes don't reset a native zoom in Chromium, so a live game could stay stuck zoomed):
+  2 fingers scale #app 1x-4x (transform, origin 0 0) around the pinch, 1 finger pans while zoomed, a pinch/pan never reaches the
+  page as a drag/tap/click (capture listeners, trusted events only), fixed `#zoomReset` "🔍 1×" button (outside #app), any
+  `UI.modal` resets. `localRect`/`localPoint` divide by the zoom, so fly/arrow/hand code works zoomed. Not in the rotated debug view.
+  Test /tmp/z/t2.js (Playwright Pixel 7, CDP Input.dispatchTouchEvent; synthesizePinchGesture needs gestureSourceType 'default').
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

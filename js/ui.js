@@ -45,6 +45,7 @@ const UI = (() => {
   }
 
   function modal(content, { center = false, onClose, sticky = false } = {}) {
+    zoomReset(); // a dialog shows at normal size
     const box = h('div', { class: 'modal' + (center ? ' center' : '') }, content);
     const bg = h('div', { class: 'modal-bg' + (center ? ' mid' : '') }, box);
     const close = () => { bg.remove(); onClose && onClose(); };
@@ -65,15 +66,90 @@ const UI = (() => {
 
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
+  // Pinch zoom (Vincent, v3.38): only replays turn it on (`zoomable(true)`). Live play never zooms, since it would clash
+  // with dragging cards and tap selection. Two fingers zoom #app (1x-4x) around the pinch, one finger pans while zoomed,
+  // a 🔍 1× button (outside #app) resets. The page itself never zooms (viewport user-scalable=no), so leaving always resets.
+  // localRect/localPoint divide by the zoom, so code that places things from screen rects keeps working.
+  const Z = { on: false, s: 1, tx: 0, ty: 0, pinch: null, pan: null, eat: 0, btn: null };
+  const appEl = () => document.getElementById('app');
+  function zApply() {
+    const a = appEl(), z = Z.s > 1.001;
+    a.style.transform = z ? `translate(${Z.tx}px,${Z.ty}px) scale(${Z.s})` : '';
+    a.style.transformOrigin = z ? '0 0' : '';
+    document.body.classList.toggle('zoomed', z);
+    if (Z.btn) Z.btn.hidden = !z;
+  }
+  function zClamp() {
+    const a = appEl(), W = a.offsetWidth, H = a.offsetHeight;
+    Z.s = Math.min(4, Math.max(1, Z.s));
+    Z.tx = Math.min(0, Math.max(W - W * Z.s, Z.tx)); Z.ty = Math.min(0, Math.max(H - H * Z.s, Z.ty));
+  }
+  function zoomReset() { if (Z.s === 1 && !Z.tx && !Z.ty) return; Z.s = 1; Z.tx = Z.ty = 0; Z.pinch = Z.pan = null; zApply(); }
+  function zoomable(on) {
+    Z.on = !!on; document.body.classList.toggle('zoomable', Z.on);
+    if (!Z.on) { zoomReset(); return; }
+    if (Z.btn) return;
+    Z.btn = h('button', { id: 'zoomReset', class: 'btn', hidden: true, 'aria-label': 'Reset zoom', onclick: zoomReset }, '🔍 1×');
+    Z.btn.hidden = true; document.body.append(Z.btn);
+    const live = () => Z.on && !rotated();
+    const pinchFrom = (t1, t2) => {
+      const a0 = appEl().getBoundingClientRect(), ox = a0.left - Z.tx, oy = a0.top - Z.ty; // where #app sits unzoomed
+      const mx = (t1.clientX + t2.clientX) / 2, my = (t1.clientY + t2.clientY) / 2;
+      Z.pinch = { ox, oy, d: Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY) || 1, s: Z.s,
+        px: (mx - ox - Z.tx) / Z.s, py: (my - oy - Z.ty) / Z.s }; // the #app point under the fingers
+      Z.pan = null;
+    };
+    const panFrom = (t, moved) => { Z.pan = { x: t.clientX, y: t.clientY, tx: Z.tx, ty: Z.ty, moved }; };
+    const busy = () => Z.pinch || (Z.pan && Z.pan.moved);
+    document.addEventListener('touchstart', e => {
+      if (!live() || e.target === Z.btn) return;
+      if (e.touches.length >= 2) { pinchFrom(e.touches[0], e.touches[1]); if (e.cancelable) e.preventDefault(); }
+      else if (e.touches.length === 1 && Z.s > 1.001) panFrom(e.touches[0], false);
+    }, { capture: true, passive: false });
+    document.addEventListener('touchmove', e => {
+      if (!live()) return;
+      const p = Z.pinch;
+      if (p && e.touches.length >= 2) {
+        const t1 = e.touches[0], t2 = e.touches[1];
+        const mx = (t1.clientX + t2.clientX) / 2, my = (t1.clientY + t2.clientY) / 2;
+        Z.s = p.s * Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY) / p.d;
+        Z.s = Math.min(4, Math.max(1, Z.s));
+        Z.tx = mx - p.ox - p.px * Z.s; Z.ty = my - p.oy - p.py * Z.s;
+      } else if (Z.pan && e.touches.length === 1) {
+        const t = e.touches[0], dx = t.clientX - Z.pan.x, dy = t.clientY - Z.pan.y;
+        if (!Z.pan.moved && Math.hypot(dx, dy) < 10) return; // still a tap
+        Z.pan.moved = true; Z.tx = Z.pan.tx + dx; Z.ty = Z.pan.ty + dy;
+      } else return;
+      zClamp(); zApply();
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+    }, { capture: true, passive: false });
+    const end = e => {
+      if (!live()) return;
+      if (Z.pinch && e.touches.length < 2) {
+        Z.pinch = null; Z.eat = Date.now();
+        if (e.touches.length === 1 && Z.s > 1.001) panFrom(e.touches[0], true); // the finger left keeps panning
+      }
+      if (Z.pan && e.touches.length === 0) { if (Z.pan.moved) Z.eat = Date.now(); Z.pan = null; }
+      if (Z.s < 1.02) zoomReset();
+    };
+    document.addEventListener('touchend', end, true);
+    document.addEventListener('touchcancel', end, true);
+    // A pinch or pan never reaches the page as a drag, a tap or a click.
+    const stop = e => { if (live() && e.isTrusted && e.target !== Z.btn && (busy() || Date.now() - Z.eat < 300)) { e.stopPropagation(); if (e.type === 'click') e.preventDefault(); } };
+    for (const ev of ['pointermove', 'pointerup', 'click']) document.addEventListener(ev, stop, true);
+  }
+
   // Screen ↔ app coordinates (the app may be rotated for the landscape debug view).
   function appRect() { return $('#app').getBoundingClientRect(); }
   const rotated = () => $('#app').classList.contains('rot');
+  const zk = a => Z.s > 1.001 ? a.width / (appEl().offsetWidth || a.width) : 1; // replay pinch zoom (v3.38)
   function localRect(r) {
-    const a = appRect();
+    const a = appRect(), k = zk(a);
     return rotated() ? { left: r.top - a.top, top: a.right - r.right, width: r.height, height: r.width }
-      : { left: r.left - a.left, top: r.top - a.top, width: r.width, height: r.height };
+      : { left: (r.left - a.left) / k, top: (r.top - a.top) / k, width: r.width / k, height: r.height / k };
   }
-  function localPoint(x, y) { const a = appRect(); return rotated() ? { x: y - a.top, y: a.right - x } : { x: x - a.left, y: y - a.top }; }
+  function localPoint(x, y) { const a = appRect(), k = zk(a); return rotated() ? { x: y - a.top, y: a.right - x } : { x: (x - a.left) / k, y: (y - a.top) / k }; }
 
   // Animate a card from one (screen) rect to another. Returns promise.
   function fly(card, from, to, { dur = 380, delay = 0, faceDown = false, size = 'md', flipAt = null, rotate = 0 } = {}) {
@@ -118,7 +194,7 @@ const UI = (() => {
       h('h4', {}, 'Scoring'), h('ul', {}, li('Announce when you are down to 3 cards or fewer.'), li('First player out wins the hand for their team.'), li('Landlords win: each landlord +2× bid, each farmer −bid.'), li('Landlords lose: each landlord −2× bid, each farmer +bid.'))));
   }
 
-  return { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, rulesModal, L, localRect, localPoint };
+  return { $, h, cardEl, toast, modal, confirm, wait, fly, confetti, rulesModal, L, localRect, localPoint, zoomable, zoomReset };
 })();
 
 /* ===== Sfx: small synthesized sound effects (Web Audio, no files) ===== */

@@ -691,7 +691,7 @@ const PlayMode = (() => {
 
   /* ---------- Game flow ---------- */
   async function start() {
-    epoch++;
+    epoch++; UI.zoomable(false); // a live game never zooms (e.g. 🎮 Play this deal from a zoomed replay)
     const ep = epoch;
     const dl = deal;
     if (net) { const o = netOpts; table = o.bots; nameOverride = o.names; }
@@ -1312,7 +1312,7 @@ const PlayMode = (() => {
     if (n0) n0.lobby(); else App.home();
   }
 
-  function stop() { epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); }
+  function stop() { epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); UI.zoomable(false); }
 
   /* ---------- Full replay lives in js/replay-table.js ----------
      It shares PlayMode's private state through this bridge: each name reads (and, for variables, writes)
