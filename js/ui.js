@@ -54,6 +54,38 @@ const UI = (() => {
     return { close, box };
   }
 
+  // On-screen keyboard (v3.42): phones shrink only the visual viewport when the keyboard opens, so a dialog
+  // anchored in #app (100dvh) stayed under it. Fit every dialog's backdrop to the visible part (--kbt/--kb on #app)
+  // and scroll a focused text box into view inside its dialog. The table layout itself doesn't change.
+  function kbFit() {
+    const vv = window.visualViewport, app = document.getElementById('app');
+    if (!vv || !app) return;
+    let top = 0, bot = 0;
+    if (!app.classList.contains('rot') && vv.scale < 1.01) {
+      const r = app.getBoundingClientRect();
+      bot = Math.round(r.bottom - (vv.offsetTop + vv.height));
+      top = Math.round(vv.offsetTop - r.top);
+      if (bot < 40) { bot = 0; top = 0; } // no keyboard (or just browser bars moving)
+      top = Math.max(0, top);
+    }
+    app.style.setProperty('--kb', bot + 'px');
+    app.style.setProperty('--kbt', top + 'px');
+    if (bot) showField();
+  }
+  function showField() {
+    const el = document.activeElement;
+    if (!el || !/^(TEXTAREA|INPUT)$/.test(el.tagName) || el.type === 'range') return;
+    const box = el.closest('.modal'); if (!box) return;
+    const b = box.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (r.bottom > b.bottom - 8) box.scrollTop += r.bottom - b.bottom + 8 + 60; // + room for the buttons under it
+    else if (r.top < b.top + 8) box.scrollTop -= b.top + 8 - r.top;
+  }
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', kbFit);
+    visualViewport.addEventListener('scroll', kbFit);
+  }
+  document.addEventListener('focusin', () => { kbFit(); setTimeout(kbFit, 350); });
+
   function confirm(title, msg, okLabel = 'Yes', danger = true) {
     return new Promise(res => {
       let m;

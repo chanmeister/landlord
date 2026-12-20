@@ -490,6 +490,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   while Dev is on (else Auto), and toggling Dev re-applies it. Tested (Playwright): rows with Dev off/on, forced landscape only with Dev on, 0 errors.
 - v3.41 (Vincent: only added for debugging, not needed): ⚙ Options Export/Import removed (js/backup.js deleted, index.html
   script tag, sw.js FILES; CACHE landlord-v7). Saved data stays in localStorage as before. Tested (Playwright): Options rows, a game starts, 0 errors.
+- v3.42 (Vincent: the keyboard covered the 🐞 note box on Android): phones shrink only the visual viewport, and #app is 100dvh.
+  ui.js `kbFit` (visualViewport resize/scroll + focusin) sets `--kbt`/`--kb` on #app to the hidden top/bottom (keyboard >= 40px,
+  not in the rotated view or when pinch-zoomed); `.modal-bg` inset uses them, so every dialog fits above the keyboard, and
+  `showField` scrolls the focused input inside its .modal. Table layout unchanged (no interactive-widget=resizes-content: a
+  shorter window could flip Auto to landscape). Test /tmp/kb/t.js (Pixel 7, fake visualViewport): note box + buttons stay visible.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

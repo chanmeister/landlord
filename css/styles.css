@@ -199,7 +199,7 @@ body.replaying.bidphase{--felt1:#47408f;--felt2:#1f1a48}
 #toast{position:absolute;left:50%;top:70px;transform:translate(-50%,-20px);opacity:0;z-index:60;background:rgba(0,0,0,.8);
   padding:8px 14px;border-radius:12px;font-size:13px;font-weight:600;max-width:88%;text-align:center;transition:all .25s;pointer-events:none}
 #toast.show{opacity:1;transform:translate(-50%,0)}
-.modal-bg{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+.modal-bg{position:absolute;inset:var(--kbt,0px) 0 var(--kb,0px) 0;background:rgba(0,0,0,.55);z-index:70;display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
 .modal{background:#0f2a1d;border-top:1px solid var(--line);border-radius:18px 18px 0 0;width:100%;max-height:86%;overflow:auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);animation:up .28s cubic-bezier(.2,.9,.3,1)}
 .modal.center{border-radius:18px;margin:auto 16px;border:1px solid var(--line)}
 .modal-bg.mid{align-items:center}
