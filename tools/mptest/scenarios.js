@@ -508,4 +508,70 @@ module.exports = [
     t.ok(!(await db.get('seats/' + bs)) || (await db.get('seats/' + bs)).kind === 'bot', "Ben's lobby seat is a bot's");
     await t.gameEnds([a, c]);
   }],
+
+  // ---- Part C (v3.27) ----
+  ['shared scoreboard: the host adds each game once, every phone shows it, only the host writes or resets it', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    await startAll(t, ps);
+    await t.gameEnds(ps);
+    const sc = await t.waitFor(async () => { const x = await db.get('scores'); return x && x.game === 1 && x; }, 10000, 'scores for game 1');
+    const rows = Object.values(sc.p);
+    t.ok(rows.length === 6 && rows.every(r => r.games === 1), '6 names, 1 game each: ' + JSON.stringify(rows));
+    t.ok(rows.filter(r => r.bot).length === 4 && rows.filter(r => !r.bot).map(r => r.name).sort().join() === 'Ann,Ben', 'bots marked, players by name');
+    const g1 = (await log()).find(e => e.t === 'end');
+    t.ok(!!g1, 'log has the end');
+    t.ok(/permission/i.test(await ps[1].tryWrite('table/scores/game', 99)), "a player who isn't host can't write scores");
+    for (const p of ps) await p.clickText('.actions button, .ol-actions button', /^Home$/, 5000).catch(() => {});
+    await t.waitFor(async () => (await Promise.all(ps.map(p => p.lobbyText()))).every(x => /Table scores/.test(x) && /🤖/.test(x) && /Ann/.test(x)), 10000, 'both lobbies show the scoreboard');
+    // a second game adds to it, once
+    await startAll(t, ps);
+    await t.gameEnds(ps);
+    const sc2 = await t.waitFor(async () => { const x = await db.get('scores'); return x && x.game === 2 && x; }, 10000, 'scores for game 2');
+    const ann = Object.values(sc2.p).find(r => r.name === 'Ann');
+    t.ok(ann && ann.games === 2, 'Ann has 2 games: ' + JSON.stringify(ann));
+    for (const p of ps) await p.clickText('.actions button, .ol-actions button', /^Home$/, 5000).catch(() => {});
+    await ps[0].clickText('.ol-board button', /^Reset scores$/);
+    await ps[0].confirmModal(/^Reset$/);
+    await t.waitFor(async () => !(await db.get('scores')), 5000, 'scores reset');
+  }],
+
+  ['a watcher watches the game live with every hand face down, then goes back to the lobby', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    const w = await t.phone('Wes').open();
+    await startAll(t, ps);
+    await w.clickText('.ol-actions button', /Watch the game/);
+    await t.waitFor(() => w.atTable(), 15000, 'Wes sees the table');
+    await t.waitFor(inPlay, 60000, 'cards being played');
+    await sleep(1500);
+    const v = await w.ev(() => ({ backs: document.querySelectorAll('#hand > .card.back').length, faces: document.querySelectorAll('#hand > .card:not(.back)').length, title: document.getElementById('pTitle').textContent, btns: [...document.querySelectorAll('#controls button, .bidrow button')].filter(b => b.offsetParent).map(b => b.textContent) }));
+    t.ok(v.backs > 0 && v.faces === 0, 'hand face down: ' + JSON.stringify(v));
+    t.ok(/watching/.test(v.title), 'title says watching');
+    { const acts = Object.keys(await db.get('actions') || {}).map(Number), mine = [await seatOf(ps[0]), await seatOf(ps[1])]; t.ok(acts.every(k => mine.includes(k)), 'moves only from the players: ' + acts); }
+    t.ok(!(await game()).uids.includes(await w.uid()), 'Wes is not in the game');
+    await t.gameEnds([...ps, w]);
+    t.ok(!(await db.get('subs')), 'nobody was marked as left');
+    await w.ev(() => document.querySelectorAll('.modal-bg').forEach(e => e.remove()));
+    await w.clickText('#play button', /^Home$/, 5000);
+    await t.waitFor(() => w.screen().then(s => s === 'online'), 8000, 'Wes back in the lobby');
+  }],
+
+  ['end of a set of 3 with someone waiting: the host chooses who sits out', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    const w = await t.phone('Wes').open();
+    await db.patch('meta', { gameNo: 2 }); // the next game is game 3, the last of set 1
+    await startAll(t, ps);
+    t.ok(/set 1, game 3 of 3/.test(await w.lobbyText()), 'lobby shows the set');
+    await t.gameEnds(ps);
+    await ps[0].clickText('.actions button', /^Home$/, 5000);
+    await t.waitFor(async () => /Set 1 is done/.test(await ps[0].lobbyText()), 10000, 'host told the set is done');
+    t.ok(/Set 1 is done/.test(await w.lobbyText()), 'watcher told the host chooses');
+    const sb = await seatOf(ps[1]);
+    t.ok(await ps[0].seatBtn(sb, 'Sit out'), 'host has Sit out on Ben');
+    await ps[0].ev(i => [...document.querySelectorAll('.ol-seat')][i].querySelector('button.ghost').click(), sb);
+    await ps[0].confirmModal(/^Sit out$/);
+    await t.waitFor(async () => !(await db.get('seats/' + sb)), 5000, "Ben's seat is free");
+    await t.waitFor(async () => (await ps[1].toasts()).some(x => /sit out the next set/.test(x)), 5000, 'Ben told he sits out');
+    await w.sit(sb);
+    t.ok((await db.get('seats/' + sb)).name === 'Wes', 'Wes sits down');
+  }],
 ];

@@ -427,3 +427,11 @@ html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#hom
 .ol-host{font-size:15px;font-weight:900;letter-spacing:1px;color:#ffd666}
 .seat.host .name{max-width:none;overflow:visible}
 .seat.host .name::after,#meWho.host::after{content:'HOST';margin-left:4px;font-size:9px;font-weight:900;letter-spacing:.5px;background:#7b3fc4;color:#fff;border-radius:4px;padding:0 3px;vertical-align:1px}
+/* Part C: the online table's shared scoreboard */
+.ol-board{margin:12px 0 4px;display:flex;flex-direction:column;gap:6px}
+.ol-board .btn{align-self:flex-start}
+table.ol-scores{font-size:13px}
+table.ol-scores td,table.ol-scores th{padding:5px 6px}
+table.ol-scores th{font-size:11px;opacity:.7;font-weight:600;text-align:right}
+table.ol-scores td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+table.ol-scores small{opacity:.6}

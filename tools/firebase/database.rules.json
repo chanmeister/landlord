@@ -37,6 +37,7 @@
         ".write": "root.child('table/meta/hostUid').val() === auth.uid",
         "$seat": { ".write": "auth != null && newData.child('uid').val() === auth.uid && root.child('table/game/kinds/' + $seat).val() === 'bot'" }
       },
+      "scores": { ".read": "auth != null", ".write": "root.child('table/meta/hostUid').val() === auth.uid" },
       "secret": { ".read": "root.child('table/meta/hostUid').val() === auth.uid", ".write": "root.child('table/meta/hostUid').val() === auth.uid" }
     }
   }

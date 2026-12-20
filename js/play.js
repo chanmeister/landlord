@@ -3,6 +3,9 @@ const PlayMode = (() => {
   const { $, h, cardEl, toast, modal, confirm, confetti, L, localRect } = UI;
   // Online: while catching up from the game log (rejoining, new host) everything happens at once.
   const quick = () => !!(net && net.catching());
+  // Online watcher (part C): sees the game from a player's seat with every hand face down; every move comes from the log.
+  const watching = () => !!(net && net.watching);
+  const myMove = () => !quick() && !watching();
   const wait = ms => UI.wait(quick() ? 0 : ms);
   const fly = (c, from, to, o = {}) => UI.fly(c, from, to, quick() ? { ...o, dur: 1, delay: 0 } : o);
   let table = null; // bots for this game: names and personalities are fixed when a game starts
@@ -307,7 +310,7 @@ const PlayMode = (() => {
     const dirTxt = g.dir === 1 ? '↻ clockwise' : '↺ anti-clockwise';
     const bidTxt = g.bidder !== null ? `Bid ${g.highBid} · ` : '';
     $('#pTitle').innerHTML = '';
-    $('#pTitle').append(g.practice && !rp ? `Deal of game ${g.practice.from}` : `Game ${gameNo}`, h('span', {}, (rp ? 'Replay · ' : g.practice ? '🎮 practice · ' : '') + bidTxt + dirTxt));
+    $('#pTitle').append(g.practice && !rp ? `Deal of game ${g.practice.from}` : `Game ${gameNo}`, h('span', {}, (rp ? 'Replay · ' : g.practice ? '🎮 practice · ' : watching() ? '👀 watching · ' : '') + bidTxt + dirTxt));
     $('#dirBadge').textContent = g.dir === 1 ? '↻' : '↺';
   }
 
@@ -551,7 +554,8 @@ const PlayMode = (() => {
     hand.querySelectorAll(':scope > .card').forEach(e => e.remove());
     const cs = displayCards();
     cs.forEach((c, idx) => {
-      const el = cardEl(c);
+      const el = c.ph ? cardEl(c, '', true) : cardEl(c); // a watcher sees this hand face down
+      if (c.ph) el.dataset.id = c.id;
       if (sel.has(c.id)) el.classList.add('sel');
       if (highlightIds.includes(c.id)) { el.classList.add('hint'); setTimeout(() => el.classList.remove('hint'), 2400); }
       hand.append(el);
@@ -792,7 +796,7 @@ const PlayMode = (() => {
       let amount;
       const scripted = g.scriptBids && g.scriptBids.length ? g.scriptBids.shift() : null;
       if (scripted) { await wait(delay()); amount = scripted.amount; } // a saved deal, keeping its bids
-      else if (s === 0 && !quick()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
+      else if (s === 0 && myMove()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
       else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s))); }
       else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
       if (!alive(ep)) return;
@@ -869,7 +873,7 @@ const PlayMode = (() => {
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k} (as in the saved game).`;
       await wait(1100);
     }
-    else if (g.bidder === 0 && !quick()) {
+    else if (g.bidder === 0 && myMove()) {
       // I choose exactly which cards to take; put them first so the rest of the game (and replays) sees take = first k.
       const idx = await humanKitty(panel, els);
       k = idx.length;
@@ -904,7 +908,7 @@ const PlayMode = (() => {
       els = order.map(i => els[i]);
     }
     if (!alive(ep)) return;
-    if (net && !net.host && (g.bidder === 0 || g.partner === 0)) { // my real middle cards (the host sends them privately)
+    if (net && !net.host && !watching() && (g.bidder === 0 || g.partner === 0)) { // my real middle cards (the host sends them privately)
       const mineK = await net.myKitty();
       if (!alive(ep)) return;
       const at = g.bidder === 0 ? 0 : k;
@@ -912,13 +916,13 @@ const PlayMode = (() => {
     }
     const toOf = i => (i < k ? g.bidder : g.partner);
     // Cards for the other players fly off face down.
-    await Promise.all(els.map((e, i) => i).filter(i => toOf(i) !== 0).map((i, j) => {
+    await Promise.all(els.map((e, i) => i).filter(i => toOf(i) !== 0 || watching()).map((i, j) => {
       const e = els[i], r = e.getBoundingClientRect();
       e.style.visibility = 'hidden';
       return fly(g.kitty[i], r, seatRect(toOf(i)), { size: 'md', faceDown: true, dur: 450, delay: j * 80 });
     }));
     if (!alive(ep)) return;
-    const gotMine = g.bidder === 0 ? g.kitty.slice(0, k).map(c => c.id) : g.partner === 0 ? g.kitty.slice(k).map(c => c.id) : [];
+    const gotMine = watching() ? [] : g.bidder === 0 ? g.kitty.slice(0, k).map(c => c.id) : g.partner === 0 ? g.kitty.slice(k).map(c => c.id) : [];
     Game.applyKitty(g, k);
     sel = new Set();
     if (gotMine.length) {
@@ -1026,7 +1030,7 @@ const PlayMode = (() => {
       undoSnap();
       const s = g.turn;
       let res;
-      if (s === 0 && !quick()) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
+      if (s === 0 && myMove()) { res = await humanTurn(ep, 0); if (net && alive(ep)) { const last = g.played[g.played.length - 1]; net.mine('play', last && last.combo ? last.combo.cards.map(c => c.id) : null); } }
       else if (net) { // online: someone else's move, from the host (bots, checked moves) or the log
         if (net.host && net.isBot(s)) await wait(delay());
         if (!alive(ep)) return;
@@ -1084,7 +1088,7 @@ const PlayMode = (() => {
   }
 
   async function animatePlay(s, combo) {
-    const from = s === 0 ? null : seatRect(s);
+    const from = s === 0 ? $('#hand').getBoundingClientRect() : seatRect(s); // (a watcher's seat 0 cards aren't in the hand: they fly from it)
     // Lay the hand out invisibly where it will sit, so each card flies to its own spot (a pair arrives as two cards).
     const cs = Engine.sortCards(combo.cards);
     const ghost = $('#centerGhost');
@@ -1191,7 +1195,7 @@ const PlayMode = (() => {
     if (!g.practice && !net) advanceMeta();
     const lWin = Game.team(g, g.winner) === 'L';
     const iWon = g.scores[0] > 0;
-    if (iWon) { confetti(); Sfx.win(); } else Sfx.lose();
+    if (watching()) Sfx.win(); else if (iWon) { confetti(); Sfx.win(); } else Sfx.lose();
     const rows = [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'resrow' },
       h('div', { class: 'reshead' },
         h('b', {}, nm[s]), h('span', { class: 'sub' }, Game.team(g, s) === 'L' ? (s === g.bidder ? ' 👑 L' : ' L') : ''),
@@ -1202,7 +1206,7 @@ const PlayMode = (() => {
     function showResults() {
     const m = modal([
       h('div', { class: 'result-title' }, lWin ? '👑 Landlords win!' : '🏠 Tenants win!'),
-      h('div', { class: 'result-sub' }, `${g.autoWin ? `Everyone passed · ${nm[g.bidder]} wins automatically at 2` : `${nm[g.winner]} went out first · bid ${g.highBid}`} · ${iWon ? 'you win' : 'you lose'} ${Math.abs(g.scores[0])}${g.practice ? ` · deal of game ${g.practice.from}, not counted` : ''}`),
+      h('div', { class: 'result-sub' }, `${g.autoWin ? `Everyone passed · ${nm[g.bidder]} wins automatically at 2` : `${nm[g.winner]} went out first · bid ${g.highBid}`} ${watching() ? '' : ` · ${iWon ? 'you win' : 'you lose'} ${Math.abs(g.scores[0])}`}${g.practice ? ` · deal of game ${g.practice.from}, not counted` : ''}`),
       h('div', { class: 'resrows' }, rows),
       h('div', { class: 'actions' },
         h('button', { class: 'btn', onclick: () => { m.close(); goHome(); } }, 'Home'),
@@ -1246,6 +1250,7 @@ const PlayMode = (() => {
   }
 
   function scoresModal() {
+    if (net && net.scoreTable) { modal([h('h2', {}, '🏆 Table scores'), net.scoreTable(), h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Running scores at the online table, the same on every phone. 🤖 = bot.')]); return; }
     const nm = names();
     const totals = seatTotals(nm);
     // Grid: a row per player, a column per round (landlords highlighted), total at the end of each row.
@@ -1279,6 +1284,7 @@ const PlayMode = (() => {
 
   async function leave() {
     const live = g && (g.phase === 'play' || g.phase === 'kitty' || g.phase === 'bidding');
+    if (net && watching()) { const n0 = net; stop(); n0.lobby(); return; } // a watcher just goes back to the lobby
     if (live && net) { // online: a bot takes my seat; the host can also end the game for everyone
       const ch = await new Promise(res => {
         let m; const done = v => { res(v); m.close(); };

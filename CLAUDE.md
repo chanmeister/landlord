@@ -35,7 +35,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | history.js | Saved games, game codes (`LL2-…`, old `LL1-…` still load), summary replay viewer. |
 | app.js | Home screen, ⚙ Options, Bots menu. |
 | net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
-| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. |
+| online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. Part C (v3.27): `scores`, watchers (`watchingNow`), sets of 3. |
 | ui.js | `Store` (localStorage, prefix `landlord6:`), cards, dialogs, toasts, animations. |
 | backup.js | Export/Import of all saved data. |
 
@@ -55,7 +55,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - `PlayMode.stop(); PlayMode.start()` starts a fresh game. Developer options: `Store.set('dev', true); PlayMode.devRefresh()`.
 - Replays: `PlayMode.replay(rec)`; a rec from `Game.create({})` with all bids `amount:0`, `autoWin:true` gives a short one.
 - Node: concatenate engine.js + ai.js into a `new Function` with a `module` to use `Engine`/`AI` headless.
-- Multiplayer: `tools/mptest/` (see its README): 32 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 35 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -390,6 +390,17 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   ? `net.kick(s)` : toggleControl) -> confirm -> online.js `toBot(a)` (same as a player who left). The kicked phone's `liveGame()`
   sees its uid gone from game.uids while at the table -> stops, back to the lobby, toast. They can "Take this seat" on a bot again.
   mptest scenario 32.
+- v3.27 (part C, Vincent: host chooses who sits out after each set of 3): online.js (1) shared scoreboard `table/scores`
+  {game, p: {key: {name, bot, pts, games}}, last}: the host's `api.end` adds each game once (`addScores`, txn skips a game
+  number already counted); key 'p_'/'b_' + lowercase name. Lobby 🏆 Table scores (`scoreTable`, 🤖 for bots, last game, total),
+  host Reset scores between games; play.js 🏆 at an online table shows it. Rules: new `scores` node (read: signed in, write: host;
+  Vincent must paste the rules again). (2) Watching live: lobby "👀 Watch the game" (`watchGame`, `wantWatch`/`watchingNow`):
+  maybeJoin with no seat views from the first human seat, every hand placeholders (face-down card backs in #hand), no priv/actions,
+  all moves from the log; play.js `watching()`/`myMove()` route seat 0's bid/kitty/plays to the log, no pickup, title
+  "👀 watching", results without "you win". ‹ / Home back to the lobby (no 'left' sub); next games follow on. A watcher given a
+  seat (Take this seat) joins as a player. (3) Sets of 3: status "set S, game k of 3"; after game 3/6/9 with watchers present
+  the host's Kick reads "Sit out" (frees the seat, the player gets "You sit out the next set" toast), banners for host and others.
+  mptest scenarios 33-35.
 - Test suite (20 Dec, no app change): tools/mptest, 30 multiplayer scenarios (full tables, watchers + claims, drop/reload/away/
   2nd tab, leave + take back, host leaves mid-bid / at the middle cards / drops / changes twice, adopt, Take over, versions, End game,
   auto-end, name clash, seat races). Found: (1) the emulator applied the rules only to `demo-landlord-default-rtdb`, so every earlier
@@ -444,7 +455,7 @@ Parts (estimates, each its own chat; offer to update this file at ~80k):
 - A (~120-150k): Vincent's Firebase setup, net.js, lobby (see the table, sit, spectate, leave), host starts a game with bots filling
   seats, full game played across phones with private hands. Test with 2-3 Playwright browser contexts against the real database.
 - B: DONE in v3.03 (see Log). B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
-- C (~80-120k): spectators, rotation (rule from Vincent), shared scoreboard, bot labels everywhere, polish + release.
+- C: DONE in v3.27 (see Log): watch live, shared scoreboard, sets of 3 with the host choosing who sits out (Vincent, 20 Dec).
 
 ## To-do (from 17 Dec; next: read bug-reports/ / Vincent's games / part 20b finding 3)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
