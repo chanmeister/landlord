@@ -74,6 +74,8 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     // ---- v3.43 (g55): farmers shed a spare low single on a teammate's 5 on trick 1 (a landlord beats it anyway).
     { name: 'g55 Jono sheds on Brenda\'s 5', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 2), expect: { type: 'single', maxRank: 'A' } },
     { name: 'g55 Nick sheds on Brenda\'s 5', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 4), expect: { type: 'single', maxRank: 'A' } },
+    // Vincent: "even if it was a mid-card, teammates should feel free to play over it to shed" (Brenda's 10, trick 2).
+    { name: 'g55 Nick sheds on Brenda\'s 10', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 10), expect: { type: 'single', maxRank: 'A' } },
     // Guard for v3.43: the same farmer doesn't shed over a teammate who looks like they're racing (v2.02 above) ...
     // ... and never spends a 2 or a joker to "shed".
     { name: 'g55 Jono keeps his 2 and joker', ctx: () => fromCode(R + '2026-12-20-g55-p14-k2h4w.txt', 2), expect: { test: c => !c || c.cards.every(x => x.p < 15) } },
