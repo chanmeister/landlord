@@ -5,7 +5,7 @@ const REPO = 'chanmeister/landlord';
 const BRANCH = 'main';
 const DIR = 'bug-reports';
 const PER_DAY = 20; // most reports saved per day (UTC), for everyone together
-const ORIGINS = ['https://chanmeister.github.io', 'https://sydneylandlords.com', 'https://www.sydneylandlords.com'];
+const ORIGINS = ['https://chanmeister.github.io'];
 
 const cors = origin => ({
   'Access-Control-Allow-Origin': origin,

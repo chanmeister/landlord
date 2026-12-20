@@ -41,7 +41,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 
 ## House rules (in engine.js / game.js)
 2 decks + 4 jokers, 17 cards each, 6 middle cards. Bids 3–7, minimum 3; if everyone passes, the opener wins automatically at 2.
-The winning bidder takes 1–5 middle cards and the partner gets the rest; 2 landlords vs 4 tenants.
+The winning bidder takes 1–5 middle cards and the partner gets the rest; 2 landlords vs 4 tenants (called Farmers in the game text since v3.34).
 To beat a hand: same number of cards and higher (no hand types). 5-card hands use poker ranking; a full house beats another by its triple.
 Consecutive pairs beat a straight of the same card count. Bombs beat anything.
 
@@ -195,7 +195,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Tested (Playwright /tmp/brain.py): dev off/on, Options off/on, 🧠 off/on all bring it back; new game shows none; 0 errors.
   Summary replay 🎮 (history.js `open`, built once): NOT a bug. The summary view has no ⚙, and 🎬 Full / back rebuild it via `open`.
 - v2.09 (part 34, to-do item 9): bug-report relay. `tools/relay/worker.js` = Cloudflare Worker (not in the app): CORS only
-  chanmeister.github.io (worker.js also lists sydneylandlords.com: Vincent doesn't own it, drop it next time the Worker is redeployed), code must match ^LL3-[A-Za-z0-9-.]{20,3000}$, note <= 1000, daily cap 20
+  chanmeister.github.io (sydneylandlords.com dropped from the source in v3.34; Vincent redeploys by pasting worker.js in the Cloudflare dashboard), code must match ^LL3-[A-Za-z0-9-.]{20,3000}$, note <= 1000, daily cap 20
   (counted from today's names in bug-reports/, no KV), PUT contents API -> `bug-reports/YYYY-MM-DD-gN-pK-<rand>.txt` (same text
   as 💾 Save). Secret `GITHUB_TOKEN` (Vincent's fine-grained token). play.js: `RELAY_URL` const (EMPTY until Vincent gives the
   Worker URL), `relayOk` (URL set + https), `sendBug` -> sent / queued (network fail, 5xx, 429 -> Store `bugQueue`, max 20) /
@@ -451,6 +451,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   beat it (it holds a red joker, or both reds are in hand/seen). Leads already did this ("Two plays left: lead the strong one").
   Sims 300 seeds 7/11: 0 illegal/errors; teammate bombs "not out" 5/1 -> 9/8 = these sure finishes (seed 7 with the rule off: 5).
   The 5 reviewed reports moved to bug-reports/fixed/ (Vincent); new ones still land in bug-reports/.
+- v3.34 (Vincent): "Tenants" -> "Farmers" in all game text (results, replays, history, rules, seat chips, bot style help, one why text;
+  🏠 -> 🌾 on "Farmers win"), matching his paper scoresheet's F. Code names (team 'T', comments) unchanged. tools/relay/worker.js ORIGINS
+  = chanmeister.github.io only.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

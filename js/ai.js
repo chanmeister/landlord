@@ -1017,7 +1017,7 @@ const AI = (() => {
       if (myTeam === 'T' && !race) pool = pool.map(x => ({ ...x, cost: x.cost + 0.5 * shapeAdj(x.c.n) })).sort((a, b) => a.cost - b.cost);
       const pick = pool[0] || scored[0];
       if (myTeam === 'T' && !race && nearN > 2 && shapeAdj(pick.c.n) < -0.1 && scored[0] && scored[0].c.n !== pick.c.n)
-        return { play: pick.c, why: `The landlords have been passing on ${pick.c.n === 1 ? 'singles' : pick.c.n === 2 ? 'pairs' : pick.c.n + '-card hands'}: lead that shape so tenants can shed.` };
+        return { play: pick.c, why: `The landlords have been passing on ${pick.c.n === 1 ? 'singles' : pick.c.n === 2 ? 'pairs' : pick.c.n + '-card hands'}: lead that shape so farmers can shed.` };
       if (race && nearN > 2) return { play: pick.c, why: `${raceWhy}: lead your lowest cards.` };
       return { play: pick.c, why: leadReason(pick.c, nearN, topThreat != null ? ctx.counts[topThreat] : 99) };
     }

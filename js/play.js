@@ -1214,7 +1214,7 @@ const PlayMode = (() => {
       h('div', { class: 'reshand' }, g.hands[s].length ? Engine.sortCards(g.hands[s]).map(c => cardEl(c, 'sm')) : h('span', { class: 'out' }, 'Out! 🎉'))));
     function showResults() {
     const m = modal([
-      h('div', { class: 'result-title' }, lWin ? '👑 Landlords win!' : '🏠 Tenants win!'),
+      h('div', { class: 'result-title' }, lWin ? '👑 Landlords win!' : '🌾 Farmers win!'),
       h('div', { class: 'result-sub' }, `${g.autoWin ? `Everyone passed · ${nm[g.bidder]} wins automatically at 2` : `${nm[g.winner]} went out first · bid ${g.highBid}`} ${watching() ? '' : ` · ${iWon ? 'you win' : 'you lose'} ${Math.abs(g.scores[0])}`}${g.practice ? ` · deal of game ${g.practice.from}, not counted` : ''}`),
       h('div', { class: 'resrows' }, rows),
       h('div', { class: 'actions' },
@@ -1255,7 +1255,7 @@ const PlayMode = (() => {
     const nm = names();
     modal([h('h2', {}, 'Card tracker'), h('p', { class: 'sub' }, 'Cards not in your hand and not yet played.'), grid,
       h('h2', { style: 'margin-top:14px' }, 'Cards left'),
-      h('div', { class: 'seatlist' }, [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'seatchip' + (g.turn === s ? ' turn' : '') }, nm[s], botTag(s), h('small', {}, `${g.hands[s].length} cards ${Game.team(g, s) ? '· ' + (Game.team(g, s) === 'L' ? 'Landlord' : 'Tenant') : ''}`))))]);
+      h('div', { class: 'seatlist' }, [0, 1, 2, 3, 4, 5].map(s => h('div', { class: 'seatchip' + (g.turn === s ? ' turn' : '') }, nm[s], botTag(s), h('small', {}, `${g.hands[s].length} cards ${Game.team(g, s) ? '· ' + (Game.team(g, s) === 'L' ? 'Landlord' : 'Farmer') : ''}`))))]);
   }
 
   function scoresModal() {

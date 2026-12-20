@@ -223,7 +223,7 @@ const Replay = (() => {
         }
       }
       if (s.t === 'end') st.label = rec.winner == null && !rec.autoWin ? '🐞 The game stopped here (bug report)' : rec.autoWin ? `Everyone passed · ${rec.names[rec.bidder]} & ${rec.names[rec.partner]} win automatically at 2`
-        : `${rec.names[rec.winner]} is out · ${teamOf(rec.winner) === 'L' ? 'Landlords' : 'Tenants'} win`;
+        : `${rec.names[rec.winner]} is out · ${teamOf(rec.winner) === 'L' ? 'Landlords' : 'Farmers'} win`;
     }
     st.active = steps[n].seat;
     return st;
@@ -350,7 +350,7 @@ const Replay = (() => {
         const pad = Dev.on() ? h('span', { class: 'keep on', role: 'button', 'aria-label': 'Play this deal', title: 'Play this deal',
           onclick: e => { e.stopPropagation(); dealModal(r, () => m.close()); } }, '🎮') : null;
         return h('button', { class: 'resrow hist', onclick: () => { m.close(); show(r, { from: 'home' }); } },
-          h('div', { class: 'reshead' }, star, pad, h('b', {}, `Game ${r.gameNo}`), h('span', { class: 'sub' }, ` · bid ${r.highBid} · ${(r.winner === r.bidder || r.winner === r.partner) ? 'landlords' : 'tenants'} won`),
+          h('div', { class: 'reshead' }, star, pad, h('b', {}, `Game ${r.gameNo}`), h('span', { class: 'sub' }, ` · bid ${r.highBid} · ${(r.winner === r.bidder || r.winner === r.partner) ? 'landlords' : 'farmers'} won`),
             h('span', { class: 'grow' }), h('span', { class: 'n ' + (me > 0 ? 'pos' : 'neg') }, (me > 0 ? '+' : '') + me), Dev.on() ? null : h('span', { class: 'sub tot' }, '▶ watch')));
       })) : h('p', { class: 'sub' }, 'Finished games vs the bots show up here (last 15).'),
       h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, 'Tap a game to watch it, or 🔗 for its code. Paste a code into Load code to watch that game, on any phone.' + (Dev.on() ? ' 🎮 plays the same deal again.' : '')),

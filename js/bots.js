@@ -56,7 +56,7 @@ const Bots = (() => {
     : v <= 6 ? 'Plays the odds.' : 'Takes gambles: bets the card that beats it isn\'t out there, bids high and takes lots of middle cards.';
   const LEVELS = ['Rock', 'Very cautious', 'Cautious', 'Careful', 'Steady', 'Normal', 'Bold', 'Aggressive', 'Very aggressive', 'Reckless', 'Maniac'];
   const levelText = v => `${LEVELS[Math.max(0, Math.min(10, v))]} (${v})`;
-  const styleHelp = { balanced: 'Plays the hand on its merits.', defender: 'As a tenant, blocks the landlords harder and races less.', racer: 'As a tenant, goes for the win sooner.' };
+  const styleHelp = { balanced: 'Plays the hand on its merits.', defender: 'As a farmer, blocks the landlords harder and races less.', racer: 'As a farmer, goes for the win sooner.' };
   return { list, save, reset, profile, bare, STYLES, levelText, levelHelp, styleHelp };
 })();
 

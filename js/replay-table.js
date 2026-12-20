@@ -68,7 +68,7 @@ function PlayReplay(T) {
     const nm = names(), r = rp.rec, lWin = r.winner === r.bidder || r.winner === r.partner;
     if (r.winner == null && !r.autoWin) return '🐞 The game stopped here (bug report)';
     return r.autoWin ? `Everyone passed · ${nm[r.bidder]} & ${nm[r.partner]} win automatically at 2`
-      : `${lWin ? '👑 Landlords win' : '🏠 Tenants win'} · ${nm[r.winner]} went out first`;
+      : `${lWin ? '👑 Landlords win' : '🌾 Farmers win'} · ${nm[r.winner]} went out first`;
   }
   /* Developer options → See bots' strategy, in a replay. Worked out on the table as it was just before step i:
      what the bot did, and why the bot (as it's set up now) would do that, or what it would do instead. */
