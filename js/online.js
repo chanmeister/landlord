@@ -185,6 +185,8 @@ const Online = (() => {
     // My own presence vanished while I'm still here (another tab or window of this browser closed and took it with it,
     // or a brief network drop): put it back at once, so nobody thinks I left.
     if (here && conn && !presence[uid] && Date.now() - lastHello > 2000) { lastHello = Date.now(); hello(); }
+    // A bot was put in for me while I was rejoining (the 'gone' arrived mid-join, when restart can't run): catch up now.
+    if (!joining) bumped();
     // Between games with no host at the table (they went Home, or closed the app): the first phone here quietly becomes
     // the host and stamps its version, so nobody is told to wait for a host who isn't there (v3.20).
     if (here && conn && meta.phase !== 'play' && meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
@@ -413,18 +415,26 @@ const Online = (() => {
     try {
     gameOffs.forEach(f => f()); gameOffs = []; waiters = [];
     gm = { ...gi }; my = s; isHost = meta.hostUid === uid; n = 0; log = []; actions = {}; priv = null; logLoaded = false; sent = {}; claims = {}; kitSent = {};
+    // A new host's own copy of meta says "host" before the server has agreed (the takeover transaction is still on its way),
+    // so a host-only listener started now can be refused once; keep trying while this game runs (v3.24: the game froze).
+    const keep = (path, cb) => {
+      const no = gi.no; let off = null, dead = false;
+      const go = () => { if (dead || running !== no) return; off = Net.on(path, cb, () => { off = null; setTimeout(go, 1000); }); };
+      go(); return () => { dead = true; off && off(); };
+    };
     gameOffs.push(Net.on(T + '/log', x => { log = Array.isArray(x) ? x : x ? Object.keys(x).sort((a, b) => a - b).map(k => x[k]) : []; logLoaded = true; checkSent(); poke(); }));
     if (isHost) {
-      gameOffs.push(Net.on(T + '/actions', x => { actions = toObj(x); poke(); }));
-      gameOffs.push(Net.on(T + '/claims', x => { claims = toObj(x); render(); }));
+      gameOffs.push(keep(T + '/actions', x => { actions = toObj(x); poke(); }));
+      gameOffs.push(keep(T + '/claims', x => { claims = toObj(x); render(); }));
     }
-    else gameOffs.push(Net.on(T + '/priv/' + my, x => { priv = x; poke(); }));
+    else gameOffs.push(keep(T + '/priv/' + my, x => { priv = x; poke(); }));
     if (subs[s]) await Net.remove(T + '/subs/' + s).catch(() => {}); // I'm back: no bot for me
     await until(() => logLoaded || undefined);
     let g;
     if (isHost && hostG && hostG.no === gi.no) g = hostG;
     else if (isHost) { // I took over as host: the whole deal is in secret
-      const sec = await Net.get(T + '/secret');
+      let sec = null;
+      for (let k = 0; k < 10 && !sec; k++) { sec = await Net.get(T + '/secret').catch(() => null); if (!sec) await new Promise(r => setTimeout(r, 1000)); }
       if (!sec || sec.no !== gi.no) throw new Error('no secret for game ' + gi.no);
       g = Game.create({ dir: gi.dir, firstBidder: v(gi.fb) });
       g.hands = [0, 1, 2, 3, 4, 5].map(k => Engine.sortCards(sec.hands[ab(k)].map(card)));

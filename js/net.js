@@ -45,7 +45,8 @@ const Net = (() => {
   const update = (p, v) => fb.update(r(p), v);
   const remove = p => fb.remove(r(p));
   // Listen to a path; cb(value). Returns a function that stops listening.
-  const on = (p, cb) => fb.onValue(r(p), s => cb(s.val()));
+  // onErr(e) runs if the server refuses or cancels the listener (e.g. permission denied); it is then stopped.
+  const on = (p, cb, onErr) => fb.onValue(r(p), s => cb(s.val()), e => { console.warn('listen', p, e && e.code); onErr && onErr(e); });
   // Atomic read-modify-write: fn(current) returns the new value, or undefined to leave it. Resolves to {committed, value}.
   const txn = async (p, fn) => { const t = await fb.runTransaction(r(p), fn); return { committed: t.committed, value: t.snapshot.val() }; };
   // Written now and removed by the server when this device's connection drops.

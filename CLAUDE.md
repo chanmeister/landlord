@@ -380,10 +380,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   sit again. No rules change (the host could already write any seat). Idle players with the app open are still never removed on
   their own. mptest scenario 31; lib.js rules check now reads table/meta (table/secret is readable by anyone while no hostUid exists:
   null === null in the rule; harmless, nothing secret then).
+- v3.25 (tools/mptest scenario 16, the open bug below: after the host DROPS mid-game the new host never saw moves, 5 of 6 runs):
+  net.js `Net.on(path, cb, onErr)` passes the cancel callback (permission denied etc.); online.js `keep(path, cb)` re-listens
+  every 1 s after a refusal while that game runs (actions, claims, priv: the takeover txn shows the new host locally before the
+  server commits, so the first listen was refused and dropped); the `secret` read retries up to 10 s; `watch()` calls `bumped()`
+  when not joining (a 'gone' sub that arrived mid-join left the returning old host replaced by a bot). mptest 16 passes 4/4;
+  13, 14, 17, 18 pass. run.js's rules check fails on an EMPTY table (secret rule null === null): set table/meta/hostUid first.
 - Test suite (20 Dec, no app change): tools/mptest, 30 multiplayer scenarios (full tables, watchers + claims, drop/reload/away/
   2nd tab, leave + take back, host leaves mid-bid / at the middle cards / drops / changes twice, adopt, Take over, versions, End game,
   auto-end, name clash, seat races). Found: (1) the emulator applied the rules only to `demo-landlord-default-rtdb`, so every earlier
-  /tmp/t test ran with rules OFF; run.js now loads them into ns=demo-landlord. (2) BUG, open: after the host DROPS mid-game, the new
+  /tmp/t test ran with rules OFF; run.js now loads them into ns=demo-landlord. (2) BUG, FIXED in v3.25: after the host DROPS mid-game, the new
   host (takeHost txn) often never sees other players' moves (5 of 6 runs stalled; scenario 16). Its `actions` listener stays empty
   while Net.get('table/actions') works: the txn fires the meta listener locally before the server commits, `hostChanged` restarts,
   and the listen on actions (host-only read) is refused and dropped silently (Net.on has no cancel callback). Fix idea: wait for the
