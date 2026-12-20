@@ -463,6 +463,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Vincent's last card): not changed. Landlord Alice also had 1 card (an A) right after Vincent and Chucky (6 cards, K) played
   before him, so any single loses; from the real hands every lead (66, 7, 9, 10, 10 10) loses 20/20 with bots.
   Branch test pattern: tools/rp.js copy that, at play AT, tries each lead and plays the game out with bots (look-ahead off).
+- v3.36 (Vincent on g50: "leading 66 has no chance; a single gives me a non-zero chance, and a farmer before me can take it
+  and lead lower; his follow-up was only singles anyway"): ai.js helper feed also fires when the runner (1-2 cards) acts before
+  every nearly-out opponent who could go out on that size (`runnerFirst`, `HELP.feedFirst`), even with a landlord between me
+  and the runner. The fed play is the lowest that doesn't break a set (7, not a 6 out of 66: +3 rank penalty if its cost is
+  > the cheapest + 0.3). g50 #89: Nick leads 7. Branch A/B (sim copy: at every farmer lead where the flag changes the play,
+  12 bot play-outs each way from the real hands, seeds 7/11/13, look-ahead off): 41 spots, farmer wins 348 -> 372 of 492,
+  5 better / 3 worse. Sims 300 seeds 7/11 look-ahead off: 0 illegal/errors, teammate bombs not out 9/8 -> 7/7.
+  Open (Vincent, g50): "the names are wrong, my partner is Chucky not Nick": the code and replay both show Nick opposite
+  him and Chucky as bidder; asked which game/table he means.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -391,7 +391,7 @@ const AI = (() => {
   /* ---- Bot Plan step 2: look-ahead. Near the end of a hand, deal the unseen cards out at random many times
      (each player gets the number of cards they hold), play every deal to the end with quick rules, and
      choose the move that wins most often for the bot's team. Bots only use what they've seen. ---- */
-  const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false };
+  const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false, feedFirst: true };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -964,9 +964,17 @@ const AI = (() => {
       // Bug report g10 (Vincent): even with a landlord nearly out, feed a runner who plays right after me (no opponent
       // with cards in between) when they very likely beat my lowest play: they go out before the landlord acts.
       const runnerNext = ctx.order.find(s => ctx.counts[s] > 0) === runner;
-      if (helper && HELP.feed && ctx.counts[runner] <= 2 && (nearN > 2 || runnerNext) && hand.length > 1) {
+      // Bug report g50 (Vincent): Nick led 66 with Vincent (teammate) on 1 card and a landlord on 1 card after him. A pair
+      // gives the runner no chance at all; a low single does, if the runner acts before every landlord who could go out on
+      // that size (a landlord between may still cover it, but a farmer between can take it and lead lower).
+      const kR = ctx.counts[runner], ri = ctx.order.indexOf(runner);
+      const runnerFirst = HELP.feedFirst && ri >= 0 && nearSeats.filter(s => ctx.counts[s] <= kR).every(s => ctx.order.indexOf(s) > ri);
+      if (helper && HELP.feed && ctx.counts[runner] <= 2 && (nearN > 2 || runnerNext || runnerFirst) && hand.length > 1) {
         const k = ctx.counts[runner];
-        const low = n => scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15).sort((a, b) => a.c.key[0] - b.c.key[0])[0];
+        // Lowest first, but a play that doesn't break a set (the 7 rather than a 6 out of 66) unless it's much higher.
+        const low = n => { const xs = scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15);
+          const mc = Math.min(...xs.map(x => x.cost)), v = x => x.c.key[0] + (x.cost > mc + 0.3 ? 3 : 0);
+          return xs.sort((a, b) => v(a) - v(b))[0]; };
         const f = low(k) || (k === 2 ? low(1) : null);
         if (f && (nearN > 2 || finishProb(f.c, runner) >= 0.6 - 0.1 * aggr)) return { play: f.c, why: `${nm(runner)} has ${k} card${k > 1 ? 's' : ''} left: lead your lowest ${f.c.n === 1 ? 'single' : 'pair'} so they can follow and go out.` };
       }
