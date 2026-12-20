@@ -14,7 +14,10 @@ function PlayReplay(T) {
     const steps = [{ t: 'start' }, { t: 'deal' }, ...rec.bids.map(b => ({ t: 'bid', ...b }))];
     if (!rec.autoWin && rec.bidder != null) steps.push({ t: 'reveal' }, { t: 'kitty' }, ...rec.plays.map(p => ({ t: 'play', ...p })));
     steps.push({ t: 'end' });
-    rp = { rec, opts, steps, i: 0, applied: -1, clean: false, playing: false, loop: 0, speed: 1, quiet: false, dealt: false, trickTo: null };
+    // Bug report g50 (Vincent): after an online game, `net` was still set, so the seats showed the online table's
+    // names and robot avatars over the replay's players. A replay is never online: park `net` until it ends.
+    const parked = rp ? rp.net : net; net = null;
+    rp = { rec, opts, steps, i: 0, applied: -1, clean: false, playing: false, loop: 0, speed: 1, quiet: false, dealt: false, trickTo: null, net: parked };
     nameOverride = rec.names.slice(); gameNo = rec.gameNo;
     sel = new Set(); custom = []; pending = new Set();
     document.body.classList.add('replaying');
@@ -274,6 +277,7 @@ function PlayReplay(T) {
   // Leaving a replay: back to the finished game's results, or to History.
   function rpEnd() {
     const opts = rp ? rp.opts : {};
+    if (rp && opts.from === 'game') net = rp.net; // back to that game's results (an online game's, too)
     epoch++; rp = null; nameOverride = null;
     document.querySelectorAll('.flyer').forEach(e => e.remove());
     document.body.classList.remove('replaying', 'bidphase');

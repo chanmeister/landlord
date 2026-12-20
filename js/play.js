@@ -1343,6 +1343,7 @@ const PlayMode = (() => {
     h: { get: () => h },
     miniHands: { get: () => miniHands },
     nameOverride: { get: () => nameOverride, set: v => { nameOverride = v; } },
+    net: { get: () => net, set: v => { net = v; } },
     names: { get: () => names },
     pending: { get: () => pending, set: v => { pending = v; } },
     profileOf: { get: () => profileOf },

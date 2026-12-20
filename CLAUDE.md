@@ -470,8 +470,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   > the cheapest + 0.3). g50 #89: Nick leads 7. Branch A/B (sim copy: at every farmer lead where the flag changes the play,
   12 bot play-outs each way from the real hands, seeds 7/11/13, look-ahead off): 41 spots, farmer wins 348 -> 372 of 492,
   5 better / 3 worse. Sims 300 seeds 7/11 look-ahead off: 0 illegal/errors, teammate bombs not out 9/8 -> 7/7.
-  Open (Vincent, g50): "the names are wrong, my partner is Chucky not Nick": the code and replay both show Nick opposite
-  him and Chucky as bidder; asked which game/table he means.
+- v3.37 (Vincent, g50: "the names are wrong" in a replay; his screenshot showed robot avatars and the seats named as the
+  online table's players, with the right cards and counts): play.js `net` stayed set after an online game, so a replay's
+  `updateSeats` relabelled every seat with `net.label(s)` (and online avatars). replay-table.js `replay` parks `net` in `rp.net`
+  and sets it null; `rpEnd` puts it back only when returning to that game's results (opts.from 'game'). `net` added to the
+  bridge. Test (Playwright, fake net via PlayMode.startNet + Proxy, then the g50 replay): old = his exact wrong names, new =
+  Mandy/Chucky/Nick/Jono/Alice with letter avatars. The code itself was always right.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
