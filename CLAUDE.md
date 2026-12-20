@@ -412,9 +412,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Test suite (20 Dec, no app change): mptest 36-47 = watchers: follow into the next games, back to the lobby then take a
   bot seat, a 2nd watcher claims a seat, reload, offline drop, host drops / leaves while watched, the viewed player leaves or is
   kicked (`startViewedBy` restarts until that player holds the first human seat), a leaver watches then plays the next game,
-  host ends the game, older-version watcher. 9 pass twice. OPEN BUGS (36, 43, 44 fail until fixed): (a) when the player a
+  host ends the game, older-version watcher. 9 pass twice. Bugs found by 36, 43, 44 (FIXED in v3.28): (a) when the player a
   watcher views from leaves / is kicked, the watcher's bottom seat keeps their name (online.js `liveGame` skips gmNames[0]),
   so its result can read "Ben went out first" for the bot; (b) a watcher sees "📢 You announce" for the viewed seat (play.js `announce`).
+- v3.28 (Vincent): the two watcher bugs above. online.js `liveGame` also updates gmNames[0] while `watchingNow`; play.js
+  `updateSeats` relabels #meWho's name span from `net.label(0)` for a watcher; `announce` says "X announces" for a watcher's seat 0.
+  mptest 1, 2, 5, 13, 34, 36-47 pass.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

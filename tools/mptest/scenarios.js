@@ -617,7 +617,7 @@ module.exports = [
       await t.gameEnds([...ps, w]);
     }
     t.ok(!(await db.get('subs')), 'nobody was marked as left');
-    t.ok(!(await w.toasts()).some(x => /You announce/.test(x)), `a watcher never sees "You announce" (OPEN BUG): ${JSON.stringify((await w.toasts()).filter(x => /announce/.test(x)))}`);
+    t.ok(!(await w.toasts()).some(x => /You announce/.test(x)), `a watcher never sees "You announce" ${JSON.stringify((await w.toasts()).filter(x => /announce/.test(x)))}`);
   }],
 
   ['a watcher goes back to the lobby mid-game, takes a bot seat and plays it out', async t => {
@@ -739,7 +739,7 @@ module.exports = [
     t.ok(v.faces === 0, 'the watcher still sees no cards face up ' + JSON.stringify(v));
     t.ok(!(await game()).uids.includes(await w.uid()), 'Wes was not put in the seat');
     const bn = (await game()).names[sb];
-    await t.waitFor(async () => await viewName(w) === bn, 8000, `the watcher's bottom seat shows ${bn}, not Ben (OPEN BUG: shows ${await viewName(w)})`);
+    await t.waitFor(async () => await viewName(w) === bn, 8000, `the watcher's bottom seat shows ${bn}, not Ben (shows ${await viewName(w)})`);
     await t.gameEnds([a, w]); await t.logOk();
   }],
 
@@ -758,7 +758,7 @@ module.exports = [
     t.ok(await w.atTable(), 'Wes still at the table');
     t.ok(!(await w.toasts()).some(x => /took you off/.test(x)), 'Wes was not told he was kicked');
     const bn = (await game()).names[sb];
-    await t.waitFor(async () => await viewName(w) === bn, 8000, `the watcher's bottom seat shows ${bn}, not Ben (OPEN BUG: shows ${await viewName(w)})`);
+    await t.waitFor(async () => await viewName(w) === bn, 8000, `the watcher's bottom seat shows ${bn}, not Ben (shows ${await viewName(w)})`);
     await t.gameEnds([a, w]); await t.logOk();
   }],
 

@@ -368,6 +368,7 @@ const PlayMode = (() => {
       if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
       const seat = s === 0 ? $('#meWho') : $('#seat' + s);
       if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; netAvatar(s, seat, t); }
+      else if (net && net.label && watching()) { const ne = seat && seat.children[1], t = net.label(0); if (ne && t && ne.textContent !== t) ne.textContent = t; } // a watcher's bottom seat (v3.28)
       seat && seat.classList.toggle('host', !!(net && net.isHost && net.isHost(s)));
       seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
       const r = $('#role' + s);
@@ -763,7 +764,7 @@ const PlayMode = (() => {
   function announce(s) {
     const n = g.hands[s].length;
     Sfx.announce(n);
-    toast(`📢 ${s === 0 ? 'You announce' : names()[s] + ' announces'}: ${n} card${n > 1 ? 's' : ''} left!`, 2000);
+    toast(`📢 ${s === 0 && !watching() ? 'You announce' : names()[s] + ' announces'}: ${n} card${n > 1 ? 's' : ''} left!`, 2000);
     const el = s === 0 ? $('#meWho') : $('#seat' + s + ' .count');
     el && el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 450, iterations: 2 });
   }

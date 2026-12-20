@@ -229,7 +229,7 @@ const Online = (() => {
     const x = gameInfo;
     if (!gm || !x || x.no !== gm.no) return;
     gm.kinds = x.kinds; gm.uids = x.uids; gm.names = x.names;
-    if (gmNames) for (let k = 1; k < 6; k++) gmNames[k] = x.names[ab(k)];
+    if (gmNames) for (let k = watchingNow ? 0 : 1; k < 6; k++) gmNames[k] = x.names[ab(k)]; // a watcher's seat 0 is someone else's (v3.28)
     if (running === x.no) PlayMode.seatsChanged();
     // The host kicked me mid-game (my seat is a bot's now): back to the lobby.
     if (running === x.no && !isHost && !watchingNow && uid && !x.uids.includes(uid) && !$('#play').classList.contains('hidden')) {
