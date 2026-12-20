@@ -483,6 +483,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   page as a drag/tap/click (capture listeners, trusted events only), fixed `#zoomReset` "🔍 1×" button (outside #app), any
   `UI.modal` resets. `localRect`/`localPoint` divide by the zoom, so fly/arrow/hand code works zoomed. Not in the rotated debug view.
   Test /tmp/z/t2.js (Playwright Pixel 7, CDP Input.dispatchTouchEvent; synthesizePinchGesture needs gestureSourceType 'default').
+- v3.39 (Vincent: Touch to Search on the "The middle cards" title, any text): index.html `#app` has tabindex="-1" (css
+  `#app:focus` no outline). Chrome skips Touch to Search for a tap inside a focusable element, so this covers all text in the app
+  (v3.13's card role=button / hand touchstart stay). Tested (Playwright, Pixel 7): card taps, table taps, bug-dialog textarea typing, 0 errors.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
