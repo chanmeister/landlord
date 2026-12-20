@@ -1,0 +1,4 @@
+Landlord bug report (v3.41, game 55, play 14)
+Replay step 14 of 41, trick 1
+It's definitely wrong that both Jono and Nick pass on the single 5 on the very first trick.   You broke some logic with some recent changes?
+LL3-J5nJMlGYNSZzMTny4zGwweESa1mUihPraqmYG41VEXN7JyJrKy3VWNkgidUEhHbSMWgxBQAY6Uxk0xkwH4CoAv4DYA4E.g6AiDv-GUrd.-kAACIkl.9AAAF7
