@@ -351,6 +351,14 @@ const AI = (() => {
     // Card counting for everyone (Bot Plan step 1), then look-ahead near the end (step 2).
     view = buildView(ctx); lastScored = null;
     try {
+      // Vincent: a joker bomb with a red joker can't be beaten (with 4 jokers, a black-only one can't once both reds
+      // are seen). If it leaves one play, it's a sure finish: play it on any trick, even a teammate's.
+      if (ctx.target && ctx.target.type !== 'jokerbomb') {
+        const reds = ctx.hand.filter(c => c.p === E.RJ).length + (ctx.seen || []).filter(p => p === E.RJ).length;
+        const jb = E.allPlays(ctx.hand, ctx.target).find(c => c.type === 'jokerbomb' && (c.key[0] >= 1 || reds >= 2) &&
+          plan(removeCards(ctx.hand, c.cards)).length <= 1);
+        if (jb) return { play: jb, why: 'Nobody can beat this joker bomb: play it, then lead your last play to go out.' };
+      }
       const r = choosePlayInner(ctx);
       // Part 30: say so when a joker goes as a single because the bomb was split.
       if (r && r.play && r.play.type === 'single' && r.play.key[0] >= 16 && !/joker/i.test(r.why || '') &&

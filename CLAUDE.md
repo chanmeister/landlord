@@ -446,6 +446,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (half the bar). Chucky (both red jokers gone) plays one black joker on a 2. Report g1 (v2.19 Maz full house) was already fixed
   by v3.01. Sims 300 games look-ahead off old/new: 0 illegal/errors, teammate bombs not out 3/4 -> 5/1 (seeds 7/11).
   Replay script: `node tools/rp.js <file with a code> <name|all>` (HANDS=1 prints hands, FROM=n starts at play n), look-ahead off.
+- v3.33 (Vincent: "a joker bomb with a red joker plus one hand-clearing play is a 100% play"): ai.js `choosePlay`, before
+  everything (look-ahead too): on any trick (a teammate's included) play a joker bomb that leaves plan length <= 1 when nothing can
+  beat it (it holds a red joker, or both reds are in hand/seen). Leads already did this ("Two plays left: lead the strong one").
+  Sims 300 seeds 7/11: 0 illegal/errors; teammate bombs "not out" 5/1 -> 9/8 = these sure finishes (seed 7 with the rule off: 5).
+  The 5 reviewed reports moved to bug-reports/fixed/ (Vincent); new ones still land in bug-reports/.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
@@ -494,7 +499,7 @@ Parts (estimates, each its own chat; offer to update this file at ~80k):
 - B: DONE in v3.03 (see Log). B (~100-130k): presence, drop → bot sub after grace, rejoin same seat, host takeover from /secret, version check.
 - C: DONE in v3.27 (see Log): watch live, shared scoreboard, sets of 3 with the host choosing who sits out (Vincent, 20 Dec).
 
-## To-do (from 17 Dec; next: new bug-reports/ (5 read in v3.32) / Vincent's games / part 20b finding 3)
+## To-do (from 17 Dec; next: new bug-reports/ (fixed ones in bug-reports/fixed/) / Vincent's games / part 20b finding 3)
 1. Code bug: SOLVED in v1.99 (see Log). The good code for item 2 is the LL3 one in the v1.99 log entry.
 2. DONE in v2.00 (see Log): Maz two-bomb bid, Brenda spare joker single.
 3. DONE in v2.06 (see Log); check Vincent's games at 6-7. Was: Bid weighting (Vincent): bidding side done in v2.01 (threshold 7). Then open: 3 is cheap, so someone bids 3 on a weak hand: almost no auto-wins at 2. At 3 some tenants barely defend;
