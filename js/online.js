@@ -360,8 +360,12 @@ const Online = (() => {
     for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     const st = {};
     for (let i = 0; i < 6; i++) st[i] = (!gone(i) && !clash(i) && seats[i]) || (() => { const b = pool.shift(); return { kind: 'bot', name: all[b].name, bot: b }; })();
+    // Vincent (v3.22): everyone at the table (players and bots) gets a random seat each game.
+    const vals = [0, 1, 2, 3, 4, 5].map(i => st[i]);
+    for (let i = 5; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [vals[i], vals[j]] = [vals[j], vals[i]]; }
+    vals.forEach((x, i) => { st[i] = x; });
     const no = (meta.gameNo || 0) + 1, dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
-    my = mine;
+    my = vals.findIndex(x => x.kind === 'human' && x.uid === uid);
     hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;
     const up = {};
     for (let i = 0; i < 6; i++) { up['seats/' + i] = st[i]; up['priv/' + i] = st[i].kind === 'human' ? { no, hand: ids(hostG.hands[v(i)]) } : null; up['actions/' + i] = null; }

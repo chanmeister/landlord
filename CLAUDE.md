@@ -364,6 +364,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   CDN (10 min, doesn't reliably honour no-cache) can return an old copy; cache keys stay the plain paths (match ignoreSearch).
   Timeout 6 s. CACHE landlord-v6. app.js registers `sw.js?v=APP_VERSION` (a new script URL each release, so the new worker installs
   at once). Test /tmp/t/sw2.js (SW on localhost: controlled, change app.js, plain reload -> new version, offline reload works).
+- v3.22 (Vincent: shuffle the players when a game starts): online.js `startGame` shuffles the six seat contents (players and bots)
+  after filling/replacing bots, then `my` = my new index; phones find their seat by uid (`gi.uids`), so nothing else changed.
+  Tests that assume a fixed seat (end4.js: Ben at seat 1) need to look the seat up by uid now. hostleave.js x2: seats moved, game goes on.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
