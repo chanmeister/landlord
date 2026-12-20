@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.20';
+const APP_VERSION = '3.21';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -197,6 +197,6 @@ window.addEventListener('load', App.home);
 window.addEventListener('load', () => {
   try {
     if ('serviceWorker' in navigator && location.protocol === 'https:' && window.top === window)
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+      navigator.serviceWorker.register('sw.js?v=' + APP_VERSION, { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   } catch (e) {}
 });

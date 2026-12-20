@@ -7,7 +7,7 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 - Don't search past chats or read old handoff docs. Everything needed is here or in the code.
 - Grep for what you need and cap output (`| cut -c1-200 | head`). `play.js` ~62 KB and `ai.js` ~49 KB: never read whole.
 - Screenshots only when layout matters, cropped to the element. Test with Playwright `evaluate` and printed values first.
-- Offline: sw.js network-first (4 s timeout) then cache; only on https top-level (GitHub Pages), not the claude.ai artifact.
+- Offline: sw.js network-first (6 s timeout, cache-busted `?_sw=`) then cache; only on https top-level (GitHub Pages), not the claude.ai artifact.
 - Heavy jobs (simulations, sweeps): run in a subagent or in files, and bring back only a summary.
 - Give a token estimate before each task, and flag the chat size as it grows. Offer to update this file at ~80k.
 
@@ -359,6 +359,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   been gone 3 s (`noHostSince`), the first phone at the table takes host by txn (only if hostUid unchanged and not in play) and stamps
   its version; the host also renames bot seats to its current `Bots.list()` names (seats saved before v3.19 said "Maz").
   Test /tmp/t/adopt.js (meta host 'ghost' on 3.00, Ben opens: no warning, Ben hosts at his version, seat "Maz" -> "Maz-bot").
+- v3.21 (Vincent: plain F5 still gave 3.19 after 3.20 went out, Ctrl+F5 gave 3.20, even in a new tab): sw.js `fresh(url)` adds a
+  unique `?_sw=` to every network fetch (install and network-first), cache 'no-store', so neither the browser cache nor GitHub Pages'
+  CDN (10 min, doesn't reliably honour no-cache) can return an old copy; cache keys stay the plain paths (match ignoreSearch).
+  Timeout 6 s. CACHE landlord-v6. app.js registers `sw.js?v=APP_VERSION` (a new script URL each release, so the new worker installs
+  at once). Test /tmp/t/sw2.js (SW on localhost: controlled, change app.js, plain reload -> new version, offline reload works).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
