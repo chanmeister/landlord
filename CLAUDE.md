@@ -518,6 +518,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   landed (delay i*30), so the covered trick showed through for ~110 ms before setCenter. ui.js `fly({hold})` resolves with the
   element; play.js `animatePlay` removes all flyers after setCenter (live games too). Test /tmp/blink.js (Playwright, step 121 ->
   Forward, rAF poll: old 7 frames with some flyers gone, new 0).
+- v3.46 (Vincent: table scores too roomy): styles.css `.ol-sgrid` dense: auto-width columns (not the solo grid's fixed
+  100% layout under 520px), padding 2px 4px, 12px text, side + points on one line, running total below. play.js
+  `setPointerCapture` in a try (threw for a pointer already gone; seen as page errors in mptest 36).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

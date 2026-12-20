@@ -597,7 +597,7 @@ const PlayMode = (() => {
       const r = UI.localRect(el.getBoundingClientRect()), pt = UI.localPoint(e.clientX, e.clientY);
       if (shown !== 0) { const id = +el.dataset.id; sel.has(id) ? sel.delete(id) : sel.add(id); el.classList.toggle('sel', sel.has(id)); updatePreview(); return; } // a bot's cards: tap only
       drag = { el, id: +el.dataset.id, sx: e.clientX, sy: e.clientY, ox: pt.x - r.left, oy: pt.y - r.top, moving: false };
-      hand.setPointerCapture(e.pointerId);
+      try { hand.setPointerCapture(e.pointerId); } catch (_) {} // a pointer that has already gone (e.g. a synthetic tap) has nothing to capture
     });
     hand.addEventListener('pointermove', e => {
       if (!drag) return;

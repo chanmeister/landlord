@@ -438,8 +438,14 @@ table.ol-scores small{opacity:.6}
 .ol-scorewrap{overflow-x:auto;max-width:100%}
 .ol-sgrid{max-height:60vh}.sgrid tr.setstart td{border-top:2px solid rgba(255,255,255,.25)}.sgrid tr.settot td{font-weight:700;background:rgba(255,255,255,.06)}
 .name .bt,.reshead .bt,.seatchip .bt{font-weight:400;opacity:.7}
-.ol-sgrid td .side{display:block;font-style:normal;font-size:10px;opacity:.85;margin:0}
-.ol-sgrid td small{display:block;font-size:10px;opacity:.6}
+.ol-sgrid td .side{display:inline;font-style:normal;font-size:10px;opacity:.85;margin:0 2px 0 0}
+.ol-sgrid td small{display:block;font-size:10px;opacity:.6;line-height:1.1}
+/* v3.46 (Vincent): dense sheet, each column only as wide as its text */
+.ol-sgrid table,.sgrid.ol-sgrid table{width:auto;table-layout:auto;font-size:12px;line-height:1.15}
+.ol-sgrid th,.ol-sgrid td{padding:2px 4px}
+.ol-sgrid th{font-size:10px;letter-spacing:0;overflow:visible}
+.ol-sgrid th small{font-size:9px}
+.ol-sgrid .pl{width:auto;padding-left:4px}
 .ol-sgrid td.first{outline:2px solid #e05ad8;outline-offset:-2px}
 
 /* v3.38: pinch zoom in replays (ui.js zoomable) */
