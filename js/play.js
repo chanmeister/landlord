@@ -947,6 +947,11 @@ const PlayMode = (() => {
       panel.querySelectorAll('.bidrow, .advice').forEach(x => x.remove());
       const txt = $('#kTxt');
       let left = items.length, queue = Promise.resolve();
+      // Online: if the game was already past this point when we got here (rejoining), take them all at once. Otherwise the
+      // pickup runs at normal speed even when the bidder has already played (the log moves on); the plays catch up after.
+      const catchUp = quick();
+      const pw = ms => UI.wait(catchUp ? 0 : ms);
+      const pfly = (c, from, to, o) => UI.fly(c, from, to, catchUp ? { ...o, dur: 1, delay: 0 } : o);
       const allBtn = h('button', { class: 'btn gold' }, '');
       const upd = () => {
         txt.textContent = left ? 'Your cards: tap one to pick it up, or pick up the rest at once.' : 'Got them!';
@@ -963,7 +968,7 @@ const PlayMode = (() => {
           // Turn it face up in the middle for a moment, then fly it down to my hand.
           const up = cardEl(c, 'md'); x.e.replaceWith(up); x.e = up;
           up.animate([{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: 120, easing: 'ease-out' });
-          await wait(320);
+          await pw(320);
           if (!alive(ep)) return;
           const r = x.e.getBoundingClientRect();
           x.e.style.visibility = 'hidden';
@@ -975,7 +980,7 @@ const PlayMode = (() => {
           const to = el.getBoundingClientRect();
           el.style.visibility = 'hidden';
           Sfx.deal();
-          await fly(c, r, to, { size: 'md', dur: 380 });
+          await pfly(c, r, to, { size: 'md', dur: 380 });
           el.style.visibility = '';
         });
         if (!left) queue.then(() => setTimeout(res, 400));
@@ -988,7 +993,7 @@ const PlayMode = (() => {
       allBtn.onclick = () => items.forEach(take);
       panel.append(h('div', { class: 'bidrow' }, allBtn));
       upd();
-      if (quick()) items.forEach(take); // online, catching up: the game has moved on
+      if (catchUp) items.forEach(take); // online, rejoining: the game has moved on
     });
   }
 

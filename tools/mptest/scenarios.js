@@ -850,4 +850,36 @@ module.exports = [
     await watchNow(t, w);
     await t.gameEnds([...ps, w]);
   }],
+  // ---- v3.30 (Vincent): the partner picks up after the bidder has already led; the reveal must not run at catch-up speed ----
+  ['the partner picks up the middle cards after the bidder has led: normal-speed reveal, then the plays catch up', async t => {
+    const ps = await table(t, ['Ann', 'Ben']); const [a, b] = ps;
+    let sa, sb;
+    for (let k = 0; ; k++) { // restart until Ann and Ben sit opposite (partners)
+      await startAll(t, ps, { Ann: { bid: 'max', kitty: 3 }, Ben: { bid: 'pass', pickup: false } });
+      sa = await seatOf(a); sb = await seatOf(b);
+      if ((sa + 3) % 6 === sb) break;
+      if (k >= 12) throw new Error('Ann and Ben never sat opposite');
+      await a.auto(false); await a.leaveGame('End');
+      await t.waitFor(async () => (await meta()).phase !== 'play', 8000, 'game ended');
+      await t.waitFor(async () => (await Promise.all(ps.map(p => p.screen()))).every(s => s === 'online'), 10000, 'everyone in the lobby');
+      await db.patch('meta', { set: null }); // next start reshuffles the seats
+    }
+    await t.waitFor(() => b.ev(() => [...document.querySelectorAll('.panel button')].some(x => x.offsetParent !== null && /^Pick up all/.test(x.textContent.trim()))), 60000, "Ben's middle cards wait for him");
+    await t.waitFor(async () => (await log()).some(e => e.t === 'play' && e.s === sa), 30000, 'Ann (bidder) leads before Ben picks up');
+    await sleep(500);
+    const ms = await b.ev(() => new Promise(res => {
+      const c = [...document.querySelectorAll('.panel .card')].find(e => e.style.cursor === 'pointer');
+      const n0 = document.querySelectorAll('#hand > .card').length, t0 = performance.now();
+      c.click();
+      const iv = setInterval(() => {
+        const hs = [...document.querySelectorAll('#hand > .card')];
+        if (hs.length > n0 && hs.every(e => e.style.visibility !== 'hidden')) { clearInterval(iv); res(Math.round(performance.now() - t0)); }
+        else if (performance.now() - t0 > 5000) { clearInterval(iv); res(-1); }
+      }, 5);
+    }));
+    t.ok(ms >= 250, `Ben's tapped card turned over and flew to his hand at normal speed (${ms} ms)`);
+    t.ok(await b.ev(() => [...document.querySelectorAll('.panel button')].some(x => x.offsetParent !== null && /^Pick up all \(2\)/.test(x.textContent.trim()))), "Ben's other 2 cards still wait for him (no auto pick-up)");
+    await b.auto(true, { pickup: true });
+    await t.gameEnds(ps); await t.logOk();
+  }],
 ];

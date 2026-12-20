@@ -425,6 +425,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   per set. A refused scores read/write (rules not pasted since v3.27) shows a warning in the scoreboard (`scoresErr`).
   Version: `stampVersion` on an updated host ends a running game from an older version (it can't go on); `hostStale` and the
   lobby warning use the host's presence ver, not meta.appVersion. mptest 36 (sets + set scores) and 37 (old game ends, no false warning).
+- v3.30 (Vincent: the partner's middle cards waited face down while the bidder had already led; tapping one flipped it and
+  flew it at catch-up speed, because `quick()` = the log already holds the next move): play.js `humanPickup` decides once,
+  when the pickup starts, whether it's catching up (rejoin: take all at once) or live (normal-speed flip + fly for every tap,
+  even once the log moves on); the bidder's plays then catch up fast after the pickup. lib.js auto `pickup: false`; mptest 50.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

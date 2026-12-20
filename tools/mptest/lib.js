@@ -79,7 +79,7 @@ const INIT = () => {
     const take = [...document.querySelectorAll('.panel .btn.gold')].find(b => /^Take \d/.test(b.textContent));
     if (take && vis(take)) { last = Date.now(); take.click(); return; }
     const pick = [...document.querySelectorAll('.panel button')].find(b => vis(b) && /^Pick up all/.test(b.textContent.trim()));
-    if (pick) { last = Date.now(); pick.click(); return; }
+    if (pick && a.pickup !== false) { last = Date.now(); pick.click(); return; } // pickup: false = leave my middle cards face down
     if (kq.length) { last = Date.now(); kq[0].click(); return; }
     const pb = document.getElementById('btnPlay');
     if (!pb || pb.offsetParent === null) { hinted = null; return; }
