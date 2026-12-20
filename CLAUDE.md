@@ -33,7 +33,6 @@ This file is the handoff. Read it instead of old chats or handoff docs, and upda
 | play.js | Play vs bots: table UI, game flow (`start`), seating (5 of the bots drawn each game), scores (`botScores` by name, `botRounds` grid), developer tools (`devRefresh`, `showWhy`, undo). |
 | replay-table.js | Full replay on the real table (shares PlayMode state through a bridge object). |
 | history.js | Saved games, game codes (`LL2-…`, old `LL1-…` still load), summary replay viewer. |
-| helper.js | Live game helper for real games (enter your hand, track cards, advice). |
 | app.js | Home screen, ⚙ Options, Bots menu. |
 | net.js | Firebase only (v3.0): `CONFIG` (Vincent's project sydneylandlords-3bd6e), SDK 13.5.1 from gstatic loaded on first use, anonymous sign-in, get/set/update/on/txn/presence. `configured()` only on *.github.io / localhost; `?emu=1` = local emulators. |
 | online.js | Online table (v3.0): lobby (`Online.open`) + game sync. Host deals, runs bots, logs moves; every phone runs play.js from the log, rotated so "me" = view seat 0 (`v()`/`ab()`). Unseen cards are placeholders (`ph`, ids 1000+). Part B (v3.03): `subs`, `claims`, `watch()` every 1 s, catch-up via `catching()`. |
@@ -334,6 +333,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   pulled the leaver back in). play.js `leave()` online: "Leave this game?" with Cancel / ⏹ End game (host only, `api.endHere`)
   / Leave. `netAvatar` toast names the player who left (not the bot). Tests /tmp/t/hostleave.js (host leaves during bidding:
   B hosts at once, game goes on), end4.js, take.js, kit.js (non-host partner leaves at the middle cards and takes the seat back), 0 errors.
+- v3.15 (Vincent): Live game helper and the home 🚧 Work in progress section removed (js/helper.js, #helper, its CSS,
+  sw.js FILES; CACHE landlord-v5). Old saved `helper`/`helperUndo` keys in Store are left alone (unused).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

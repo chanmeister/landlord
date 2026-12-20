@@ -19,7 +19,7 @@ function PlayReplay(T) {
     sel = new Set(); custom = []; pending = new Set();
     document.body.classList.add('replaying');
     build();
-    $('#home').classList.add('hidden'); $('#helper').classList.add('hidden');
+    $('#home').classList.add('hidden');
     $('#play').classList.remove('hidden'); $('#play').classList.add('replaying');
     sizeHand();
     rpGo(0, false);

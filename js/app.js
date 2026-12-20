@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.14';
+const APP_VERSION = '3.15';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -164,7 +164,7 @@ const App = (() => {
     applyPrefs();
     PlayMode.stop();
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
-    $('#play').classList.add('hidden'); $('#helper').classList.add('hidden'); $('#online').classList.add('hidden'); Replay.close();
+    $('#play').classList.add('hidden'); $('#online').classList.add('hidden'); Replay.close();
     const scr = $('#home'); scr.classList.remove('hidden'); scr.innerHTML = '';
     const fan = h('div', { class: 'logo-cards' });
     const show = [{ p: 17, id: 'a' }, { p: 15, suit: '♥', id: 'b' }, { p: 14, suit: '♣', id: 'c' }, { p: 13, suit: '♦', id: 'd' }, { p: 16, id: 'e' }];
@@ -175,7 +175,6 @@ const App = (() => {
       el.animate([{ transform: 'translateX(-50%) rotate(0deg) translateY(30px)', opacity: 0 }, { transform: `translateX(-50%) rotate(${rot}deg)`, opacity: 1 }], { duration: 500, delay: i * 90, easing: 'cubic-bezier(.2,1.3,.4,1)', fill: 'backwards' });
     });
     const speed = Store.get('speed', 'normal');
-    const helper = Store.get('helper', null);
     scr.append(FullScreen.button('home-fs'), fan,
       h('div', { class: 'logo' }, 'Landlord', h('small', {}, '6-player house rules')),
       h('div', { class: 'home-btns' },
@@ -189,9 +188,6 @@ const App = (() => {
           h('button', { class: 'btn ghost grow', onclick: Replay.historyModal }, '📜  History'),
           h('button', { class: 'btn ghost grow', onclick: UI.rulesModal }, '📖  Rules'))),
       h('div', { class: 'settings' }, settingsRows(home, true)),
-      h('div', { class: 'home-btns' }, h('div', { class: 'wip' },
-        h('div', { class: 'wip-title' }, '🚧 Work in progress'),
-        h('button', { class: 'btn ghost', onclick: () => { scr.classList.add('hidden'); HelperMode.start(); } }, helper && helper.step === 'play' ? '📋  Resume live game helper' : '📋  Live game helper'))),
       h('div', { class: 'version' }, 'Version ' + APP_VERSION));
   }
   return { home, optionsModal, applyPrefs };

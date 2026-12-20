@@ -21,7 +21,6 @@ It's an installable web app that also works offline.
 - **History:** every game is saved. Replay it on the table, or share it as a short game code (`LL3-…`).
 - **Developer options:** see the bots' hands and reasoning, play a saved deal again, undo a trick.
 - **Export / Import:** back up all your saved data, or move it to another device.
-- 🚧 **Live game helper** (in progress): enter your hand in a real game to track cards and get advice.
 
 ## Bot strategy (highlights)
 - Bots read the bidding: a player who passed probably has no bombs, and a big bidder gets extra attention.

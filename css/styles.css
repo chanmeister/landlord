@@ -227,18 +227,6 @@ table.scores td.n{text-align:right;font-variant-numeric:tabular-nums;font-weight
 .result-sub{text-align:center;color:var(--muted);font-size:13px;margin-bottom:10px}
 .confetti{position:absolute;width:8px;height:12px;top:-12px;z-index:80;pointer-events:none}
 
-/* ---------- Helper ---------- */
-#helper .body{flex:1;overflow:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:10px}
-.card-box{background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
-.card-box h3{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
-.card-box h3 small{color:var(--muted);font-weight:600}
-.keypad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
-.key{height:48px;border-radius:10px;background:#f6f1e6;color:#1b1b1b;font-weight:800;font-size:18px;position:relative}
-.key.joker{font-size:13px}
-.key.rj{color:var(--red)}
-.key:disabled{opacity:.3}
-.key .badge{position:absolute;top:-5px;right:-5px;background:var(--gold);color:#2a1a00;font-size:11px;border-radius:9px;min-width:18px;height:18px;line-height:18px;padding:0 4px}
-.tray{display:flex;flex-wrap:wrap;gap:4px;min-height:34px;align-items:center}
 .chip{background:#f6f1e6;color:#1b1b1b;border-radius:7px;padding:5px 7px;font-weight:800;font-size:14px;min-width:28px;text-align:center}
 .chip.rj{color:var(--red)}
 .chip.sel{background:var(--gold);box-shadow:0 0 0 2px #fff inset}
@@ -259,7 +247,6 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 .log{font-size:13px;display:flex;flex-direction:column;gap:3px;max-height:150px;overflow:auto}
 .log div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid rgba(255,255,255,.05);padding:3px 0}
 .log span{color:var(--muted)}
-.target{font-size:14px;font-weight:700}
 .target small{color:var(--muted);font-weight:600}
 .stickybar{display:flex;gap:8px;padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);background:rgba(0,0,0,.25);border-top:1px solid var(--line)}
 .stickybar .btn{flex:1}
@@ -329,7 +316,6 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
   #app.landscape #center{top:75%}
 }
 #app.landscape #home{justify-content:flex-start;overflow:auto;padding-top:12px}
-#app.landscape #helper .body>*{width:100%;max-width:640px;align-self:center}
 /* Replay in landscape: the controls stay full width along the bottom, as in portrait. Above them, the players sit
    in one column (name, count, cards, last action), with the played hand to the right. Cards size to fit the row. */
 #app.landscape #replay{display:grid;grid-template-columns:1fr minmax(180px,26%);grid-template-rows:auto minmax(0,1fr) auto}
@@ -381,9 +367,6 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 .play-label{font-size:26px}
 .play-stack{display:flex;flex-direction:column;gap:8px}
 .home-btns .play-stack .btn{padding:13px;font-size:16px}
-.wip{margin-top:8px;padding-top:10px;border-top:1px dashed rgba(255,255,255,.25);display:flex;flex-direction:column;gap:6px}
-.wip-title{font-size:12px;opacity:.7;text-align:center;letter-spacing:.04em}
-.home-btns .wip .btn{padding:11px;font-size:15px}
 .pick-list{display:flex;flex-direction:column;gap:6px;max-height:60vh;overflow:auto}
 .pick-bot{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;text-align:left;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:inherit;font:inherit;cursor:pointer}
 .pick-bot .avatar{grid-row:1/3}
@@ -402,7 +385,7 @@ input.txt{background:rgba(0,0,0,.3);border:1px solid var(--line);color:var(--ink
 .btn:disabled{box-shadow:none;transform:none}
 .seg{box-shadow:inset 0 2px 4px rgba(0,0,0,.45)}
 .seg button.on{background:rgba(242,193,78,.15);color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold);opacity:1}
-/* Home: secondary buttons (History, Rules, Live game helper, Bots) less raised (v1.85) */
+/* Home: secondary buttons (History, Rules, Bots) less raised (v1.85) */
 #home .btn.ghost{box-shadow:0 1.5px 0 #08190f,inset 0 1px 0 rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.05))}
 #home .btn.ghost:active{transform:translateY(1px);box-shadow:0 .5px 0 #08190f}
 /* Landlord glow behind a bot's avatar (v1.86). drop-shadow, so it sits alongside the turn pulse (box-shadow). */

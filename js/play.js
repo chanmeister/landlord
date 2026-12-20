@@ -1295,7 +1295,7 @@ const PlayMode = (() => {
   function playDeal(rec, keepBids) {
     stop();
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
-    $('#home').classList.add('hidden'); $('#helper').classList.add('hidden'); Replay.close();
+    $('#home').classList.add('hidden'); Replay.close();
     deal = { rec, keepBids };
     start();
   }
