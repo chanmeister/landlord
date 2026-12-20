@@ -2,15 +2,24 @@
 const Bots = (() => {
   // Vincent's table: 8 bots, 5 of them drawn at random for each game. level 0 (very cautious) .. 5 (normal) .. 10 (very aggressive)
   const DEFAULTS = [['May', 'defender', 2], ['Jono', 'racer', 9], ['Chucky', 'racer', 10], ['Maz', 'balanced', 7], ['Brenda', 'defender', 1], ['Mandy', 'defender', 0], ['Nick', 'balanced', 5], ['Alice', 'balanced', 6]]
-    .map(([name, style, level]) => ({ name, style, level }));
+    .map(([name, style, level]) => ({ name: name + '-bot', style, level })); // v3.19 (Vincent): every default bot name ends in -bot
   const STYLES = [['balanced', 'Balanced'], ['defender', 'Defender'], ['racer', 'Racer']];
   // One-off updates to saved settings, so a change Vincent asked for reaches a phone that already saved its bots.
-  const REVS = [{ May: 2, Brenda: 1, Mandy: 0 }, { Alice: 6 }]; // rev 1 (v1.82): May Cautious, Brenda Very cautious, Mandy Rock; rev 2 (v1.96): Alice 6
+  // rev 1 (v1.82): May Cautious, Brenda Very cautious, Mandy Rock; rev 2 (v1.96): Alice 6; rev 3 (v3.19): saved default names get -bot
+  const REVS = [{ May: 2, Brenda: 1, Mandy: 0 }, { Alice: 6 }, { _rename: true }];
   function list() {
     let saved = Store.get('bots', null);
     const rev = Store.get('botsRev', 0);
     if (rev < REVS.length) {
-      if (saved) { for (const lv of REVS.slice(rev)) saved.forEach(b => { if (b && lv[b.name] != null) b.level = lv[b.name]; }); Store.set('bots', saved); }
+      if (saved) {
+        for (const lv of REVS.slice(rev)) saved.forEach((b, i) => {
+          if (!b) return;
+          if (lv._rename) { if (DEFAULTS[i] && b.name === DEFAULTS[i].name.replace(/-bot$/, '')) b.name = DEFAULTS[i].name; }
+          else if (lv[b.name] != null) b.level = lv[b.name];
+        });
+        Store.set('bots', saved);
+      }
+      if (rev < 3) renameScores();
       Store.set('botsRev', REVS.length);
     }
     return DEFAULTS.map((d, i) => {
@@ -21,6 +30,21 @@ const Bots = (() => {
       return b;
     });
   }
+  // Scores are kept by name ('bot:Maz'): carry them over to the -bot names (v3.19).
+  function renameScores() {
+    const OLD = DEFAULTS.map(d => d.name.replace(/-bot$/, '')), to = k => {
+      const i = OLD.findIndex(n => 'bot:' + n === k); return i < 0 ? k : 'bot:' + DEFAULTS[i].name;
+    };
+    const t = Store.get('botScores', null);
+    if (t && !Array.isArray(t)) { const m = {}; for (const k in t) m[to(k)] = (m[to(k)] || 0) + t[k]; Store.set('botScores', m); }
+    const r = Store.get('botRounds', null);
+    if (Array.isArray(r)) Store.set('botRounds', r.map(x => {
+      if (!x || !x.sc) return x; const sc = {}; for (const k in x.sc) sc[to(k)] = x.sc[k];
+      return Object.assign({}, x, { sc, big: x.big && to(x.big), small: x.small && to(x.small) });
+    }));
+  }
+  // A bot's name without the -bot ending (a player called Maz clashes with Maz-bot).
+  const bare = n => String(n || '').trim().replace(/-bot$/i, '');
   const save = l => Store.set('bots', l.map(({ name, style, level }) => ({ name, style, level })));
   const reset = () => Store.set('bots', null);
   const profile = b => ({ style: b.style, aggr: (b.level - 5) / 5 });
@@ -31,6 +55,6 @@ const Bots = (() => {
   const LEVELS = ['Rock', 'Very cautious', 'Cautious', 'Careful', 'Steady', 'Normal', 'Bold', 'Aggressive', 'Very aggressive', 'Reckless', 'Maniac'];
   const levelText = v => `${LEVELS[Math.max(0, Math.min(10, v))]} (${v})`;
   const styleHelp = { balanced: 'Plays the hand on its merits.', defender: 'As a tenant, blocks the landlords harder and races less.', racer: 'As a tenant, goes for the win sooner.' };
-  return { list, save, reset, profile, STYLES, levelText, levelHelp, styleHelp };
+  return { list, save, reset, profile, bare, STYLES, levelText, levelHelp, styleHelp };
 })();
 

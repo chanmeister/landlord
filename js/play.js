@@ -365,6 +365,7 @@ const PlayMode = (() => {
       if (c && s && g.phase === 'play') c.parentElement.classList.toggle('low', g.hands[s].length <= 3);
       const seat = s === 0 ? $('#meWho') : $('#seat' + s);
       if (net && s && net.label) { const ne = seat && seat.querySelector('.name'), t = net.label(s); if (ne && t && ne.textContent !== t) ne.textContent = t; netAvatar(s, seat, t); }
+      seat && seat.classList.toggle('host', !!(net && net.isHost && net.isHost(s)));
       seat && seat.classList.toggle('turn', (g.phase === 'play' || g.phase === 'bidding') && g.turn === s);
       const r = $('#role' + s);
       if (r && g.bidder !== null) {

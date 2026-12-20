@@ -349,6 +349,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   so a half-done change looked like a human joining), then `seatChange`: avatar flip + `.seat.swap` glow (styles.css swapGlow,
   purple for a bot, blue for a player) + `.swapnote` under the name ("🤖 bot playing for Ben" / "👤 joined") for 5 s, and the toast.
   Test /tmp/t/end4.js (glow + note on the other phone, "joined" only when Ben takes the seat back), 0 errors.
+- v3.19 (Vincent: highlight the host; default bot names end in "-bot"): online.js lobby host seat `.ol-seat.host` (purple, "👑 HOST"
+  badge); table `.seat.host` / `#meWho.host` puts a HOST tag after the name (`net.isHost`). bots.js DEFAULTS names + '-bot'; REVS rev 3
+  `_rename` renames saved bots still on an old default name, and `renameScores` moves botScores/botRounds keys ('bot:Maz' -> 'bot:Maz-bot').
+  `Bots.bare(n)` strips -bot; online.js `lc` uses it, so a player called Maz still swaps out Maz-bot (v3.16). history.js NAMES unchanged
+  (4-bit index, full): -bot names go into codes as text (a few chars longer). Tests /tmp/t/ren.js (migration), name.js, shot.js (screens).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

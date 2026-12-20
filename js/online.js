@@ -100,7 +100,7 @@ const Online = (() => {
     if (!t || !t.committed) { toast('Someone else took that seat'); return; }
     if (old >= 0 && old !== i) Net.remove(T + '/seats/' + old);
   }
-  const lc = x => String(x || '').trim().toLowerCase();
+  const lc = x => Bots.bare(x).toLowerCase(); // names compared without case or a -bot ending
   const newer = (a, b) => parseFloat(a) > parseFloat(b); // versions are decimals: 3.02 < 3.03 < 3.1
   const stand = () => { const s = seatOf(uid); if (s >= 0) Net.remove(T + '/seats/' + s); };
 
@@ -286,10 +286,12 @@ const Online = (() => {
       const s = seats[i], me = s && s.uid === uid, bot = s && s.kind === 'bot';
       const online = s && !bot && presence[s.uid], sub = busy && s && !bot && subs[i];
       const asked = claims[i] || (busy && myClaim === i);
-      return h('div', { class: 'ol-seat' + (me ? ' me' : '') + (s ? '' : ' empty') },
+      const host = !!(s && !bot && meta && s.uid === meta.hostUid);
+      return h('div', { class: 'ol-seat' + (me ? ' me' : '') + (s ? '' : ' empty') + (host ? ' host' : '') },
+        host ? h('div', { class: 'ol-host' }, '👑 HOST') : null,
         h('div', { class: 'ol-av' }, !s ? '·' : bot || sub ? '🤖' : '👤'),
         h('div', { class: 'ol-nm' }, s ? (sub ? '🤖 for ' + s.name : s.name) : 'Empty seat'),
-        h('div', { class: 'ol-sub' }, !s ? 'a bot plays here' : bot ? 'bot' : (me ? 'you' : sub === 'left' ? 'player · left' : online ? 'player' : 'player · offline') + (meta && s.uid === meta.hostUid ? ' · host' : '')),
+        h('div', { class: 'ol-sub' }, !s ? 'a bot plays here' : bot ? 'bot' : (me ? 'you' : sub === 'left' ? 'player · left' : online ? 'player' : 'player · offline') + ''),
         !busy && !me && (!s || bot) ? h('button', { class: 'btn sm', disabled: !!verBad, onclick: () => sit(i) }, 'Sit here') : null,
         canClaim && bot ? h('button', { class: 'btn sm', disabled: !!asked, onclick: () => claim(i) }, asked ? 'Asking…' : 'Take this seat') : null,
         !busy && me ? h('button', { class: 'btn sm ghost', onclick: stand }, 'Stand up') : null);
@@ -424,6 +426,7 @@ const Online = (() => {
     get host() { return isHost; },
     // A bot plays this seat (a bot seat, or a bot standing in for a player who is away).
     isBot: s => gm.kinds[ab(s)] === 'bot' || !!subs[ab(s)],
+    isHost: s => !!meta && !!gm && gm.uids[ab(s)] === meta.hostUid && gm.kinds[ab(s)] === 'human',
     // The next move is already in the log (rejoining / new host): play.js takes it from there, at full speed.
     catching: () => !!(log[n] && log[n].g === gm.no),
     // Joining a game that's already under way (or seen here before): don't shuffle and deal the cards again.

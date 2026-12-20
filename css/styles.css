@@ -420,3 +420,8 @@ html:has(#home:not(.hidden)):has(#play.hidden):has(#replay.hidden),html:has(#hom
 .seat.swapbot .avatar{box-shadow:0 0 0 3px #b98cff,0 0 22px 8px rgba(185,140,255,.85)}
 @keyframes swapGlow{50%{box-shadow:0 0 0 4px #fff,0 0 30px 14px rgba(255,255,255,.75)}}
 .seat .swapnote{font-size:10px;font-weight:700;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;padding:1px 6px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+/* host (v3.19): lobby seat in a different colour with a big HOST badge; on the table HOST after the name */
+.ol-seat.host{background:linear-gradient(160deg,#5b2a86,#3a1f5c);border:2px solid #c9a2ff}
+.ol-host{font-size:15px;font-weight:900;letter-spacing:1px;color:#ffd666}
+.seat.host .name{max-width:none;overflow:visible}
+.seat.host .name::after,#meWho.host::after{content:'HOST';margin-left:4px;font-size:9px;font-weight:900;letter-spacing:.5px;background:#7b3fc4;color:#fff;border-radius:4px;padding:0 3px;vertical-align:1px}
