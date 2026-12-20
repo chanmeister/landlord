@@ -392,7 +392,7 @@ const AI = (() => {
      (each player gets the number of cards they hold), play every deal to the end with quick rules, and
      choose the move that wins most often for the bot's team. Bots only use what they've seen. ---- */
   const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false };
-  const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, when: 54 };
+  const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
   // If a bomb could still be out there, "sure winners" aren't sure: the bomb must leave just one play.
@@ -453,6 +453,7 @@ const AI = (() => {
     let passes = 0; if (ctx.target) for (let i = (ctx.history || []).length - 1; i >= 0 && !ctx.history[i].ps; i--) passes++;
     const myTeam = ctx.teamOf(me);
     const wins = cand.map(() => 0); let deals = 0;
+    const res = cand.map(() => []); // per deal: did this move win? (same deals for every move, so moves compare pair by pair)
     const t0 = Date.now(), ms = opts.ms || LOOK.ms;
     const rnd = opts.rnd || Math.random;
     let uid = 0;
@@ -466,13 +467,18 @@ const AI = (() => {
       deals++;
       for (let ci = 0; ci < cand.length; ci++) {
         const H = {}; for (const s of seats) H[s] = s === me ? ctx.hand.slice() : hands[s].slice();
-        if (rollout(ctx, H, seats, cand[ci].c, passes) === myTeam) wins[ci]++;
+        const w = rollout(ctx, H, seats, cand[ci].c, passes) === myTeam; if (w) wins[ci]++; res[ci].push(w);
       }
       if (Date.now() - t0 > ms * 1.5) break;
     }
     const rate = wins.map(w => w / deals);
     let bi = 0; for (let i = 1; i < cand.length; i++) if (rate[i] > rate[bi]) bi = i;
-    if (bi === 0 || rate[bi] - rate[0] < LOOK.margin) return { ...base, look: { deals, rate: rate[0] } };
+    // Overrule the rules only when the gain is clear, not noise (bug report g46: Jono passed a 9 he should have taken
+    // with his J; over 3000 deals the two are level, 43% vs 42%, but 120 deals and the best of 4-5 moves showed +7-13%).
+    // Paired test on the deals where the two moves differ (McNemar): the better move must win LOOK.z sd clear.
+    let gain = 0, lose = 0; for (let d = 0; d < deals; d++) { if (res[bi][d] && !res[0][d]) gain++; else if (!res[bi][d] && res[0][d]) lose++; }
+    const clear = gain - lose >= LOOK.z * Math.sqrt(gain + lose);
+    if (bi === 0 || rate[bi] - rate[0] < LOOK.margin || !clear) return { ...base, look: { deals, rate: rate[0] } };
     const pct = x => Math.round(x * 100) + '%';
     const what = c => c ? E.describe(c) : 'passing';
     return { play: cand[bi].c, look: { deals, rate: rate[bi] },

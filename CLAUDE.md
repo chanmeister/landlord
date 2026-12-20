@@ -454,6 +454,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - v3.34 (Vincent): "Tenants" -> "Farmers" in all game text (results, replays, history, rules, seat chips, bot style help, one why text;
   🏠 -> 🌾 on "Farmers win"), matching his paper scoresheet's F. Code names (team 'T', comments) unchanged. tools/relay/worker.js ORIGINS
   = chanmeister.github.io only.
+- v3.35 (bug reports g46, g50): g46: Jono (partner) passed Nick's single 9 although the rules (and the 🧠 note) said J.
+  The live pass came from look-ahead noise: over 3000 deals pass and J are level (43% vs 42%), but 120 deals and the best of
+  4-5 moves showed +7-13% in ~12% of runs. ai.js `lookAhead` keeps each move's result per deal and only overrules the rules when
+  the best move also passes a paired test (McNemar: gain - lose >= `LOOK.z` (2.5) x sqrt(gain + lose)) besides `margin`.
+  g46 #147: J 59-60 of 60 runs (was ~50 of 60). Sims 200 games, 120 look-ahead deals, seeds 7/11: 0 illegal/errors; teammate
+  bombs not out 7/7 (old seed 7: 4; mostly v3.33 sure-finish joker bombs). g50 (Nick led 66 instead of a single to feed
+  Vincent's last card): not changed. Landlord Alice also had 1 card (an A) right after Vincent and Chucky (6 cards, K) played
+  before him, so any single loses; from the real hands every lead (66, 7, 9, 10, 10 10) loses 20/20 with bots.
+  Branch test pattern: tools/rp.js copy that, at play AT, tries each lead and plays the game out with bots (look-ahead off).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
