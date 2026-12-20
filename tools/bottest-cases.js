@@ -90,5 +90,20 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     // farmer's 6-card straight (it left 2 3 4 she could never shed).
     { name: 'g69 Maz sheds the 10, keeps the joker bomb', ctx: () => fromCode(R + '2026-12-20-g69-p127-as6kj.txt', 66), expect: { play: '10' } },
     { name: 'g69 Maz keeps her 9-card straight whole', ctx: () => fromCode(R + '2026-12-20-g69-p127-as6kj.txt', 90), expect: { play: 'pass' } },
+    // ---- v3.49 (g65): a racing farmer's shed on a teammate's trick never breaks a bomb (Alice: 9999+3 on Vincent's full house).
+    { name: 'g65 Alice keeps her 9999', ctx: () => fromCode(R + '2026-12-20-g65-p18-3vmi7.txt', 2), expect: { test: c => !c || c.cards.filter(x => x.p === 9).length < 4 } },
+    // ---- v3.49 (Vincent, 10k-game sim: teammate bombs should be rare and the bomber had better win): no bomb, and no play
+    // that uses a four of a kind, on a teammate's trick unless it leaves a sure finish. Mandy blocked a 1-card landlord here with 9999.
+    { name: 'no bomb on a teammate\'s trick without a sure finish', ctx: () => built({
+      seats: [
+        { name: 'Mandy', team: 'T', hand: '9 9 9 9 3 4 5 6 8 10 Q K' },
+        { name: 'Chucky', team: 'L', hand: 1 },
+        { name: 'Jono', team: 'T', hand: 9 },
+        { name: 'Maz', team: 'L', hand: 12 },
+        { name: 'May', team: 'T', hand: 10 },
+        { name: 'Nick', team: 'T', hand: 8 },
+      ],
+      me: 0, bidder: 3, bid: 4, target: 'K', lastSeat: 5, history: [[5, 'K']] }),
+      expect: { test: c => !c || !c.cards.some(x => x.p === 9) } },
   ];
 };

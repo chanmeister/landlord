@@ -534,6 +534,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   teammate after me has coverChance >= 0.6 - 0.15*aggr. Her pass on the A then 2 on the J (2 3 4 left) was look-ahead
   (pass ~38% vs 2 ~19%); a symptom of the break, not changed. 2 bottest cases (24 pass). Sims 300 look-ahead off old/new:
   0 illegal/errors, teammate bombs not out 5/5 -> 10/5 (seeds 7/11, games diverge; normal range ~1-9), landlords ~same.
+- v3.49 (bug reports g65, g1; Vincent: "teammate bombs should be rare and the bomber had better win"): (1) g65: Alice put
+  9999+3 on Vincent's full house on trick 1 (race shed on a teammate's trick; four + one isn't `isBomb`). The race shed now skips
+  plays using plan-bomb cards (she plays AAA77). (2) ai.js `mateBombGuard(ctx, r)`, last step of `choosePlay` (look-ahead too):
+  on a teammate's trick, a bomb or any play using cards of a rank I hold 4+ of passes unless it leaves `sureFinish(rest)` or an
+  unbeatable joker bomb + <= 1 play. (3) g1 ("auto passed me" on Nick's 22223, holding KKKKK): NOT reproduced; Playwright replay
+  of the deal with scripted bots (/tmp/t/g1.js) shows Play/Pass at his turn, and the code stops at his turn. Asked Vincent.
+  tools/sim.js now records every teammate bomb (and four-of-a-kind-breaking play) in `stats.mateBombs` {bot, why, left, out,
+  bomberOut, teamWon}; summary script pattern /tmp/t/mb.js. 10k games (seeds 301-304 x 2500, look-ahead 24) before/after:
+  teammate bombs 462 -> 255 (45 -> 25 per 1000 games); bomber won 289/462 -> 245/255; 186 are v3.33 sure joker-bomb finishes.
+  Landlords at bid 3/4/5: 43.7/50.9/51.0% -> 44.3/49.1/47.3%; 0 illegal/errors. 26 bottest cases.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

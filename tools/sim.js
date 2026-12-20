@@ -34,7 +34,7 @@ const stats = {
   bots: Object.fromEntries(DEFAULTS.map(b => [b.name, { games: 0, pts: 0, wins: 0, bids: 0, bidWins: 0, partner: 0, partnerWins: 0, tenant: 0, tenantWins: 0, wentOut: 0, bombs: 0, kSum: 0 }])),
   byBid: {}, kDist: {}, comboFirst: {},
   anomalies: { illegal: 0, leadPass: 0, cardCount: 0, scoreSum: 0, stall: 0, error: 0, bombMate: 0, bombMateNotOut: 0 },
-  samples: [],
+  samples: [], mateBombs: [],
 };
 const sample = (kind, rec, note) => { if (stats.samples.filter(x => x.kind === kind).length < 5) stats.samples.push({ kind, note, code: toCode(rec) }); };
 
@@ -44,7 +44,7 @@ function playOne(gameNo) {
   const g = Game.create({ dir, firstBidder, rnd: rand });
   const prof = order.map(profile), names = order.map(b => b.name);
   const rec = { gameNo, when: 0, dir, firstBidder, names, hands: g.initialHands, kitty: g.kitty, bids: g.bids, bidder: null, partner: null, highBid: 0, k: 3, plays: [], winner: null, autoWin: false, scores: {} };
-  const flags = [];
+  const flags = [], mb = [];
 
   // Bidding
   let ph = 'bidding';
@@ -85,11 +85,21 @@ function playOne(gameNo) {
         if (tgt && last != null && Game.team(g, last) === Game.team(g, s)) {
           const out = res.event === 'over';
           flags.push([out ? 'bombMate' : 'bombMateNotOut', `${names[s]} bombed teammate ${names[last]}'s ${Engine.describe(tgt)}${out ? ' (went out)' : ''}`]);
+          // Every teammate bomb, settled at the end of the game (did the bomber / their team win?).
+          mb.push({ g: gameNo, seat: s, bot: names[s], team: Game.team(g, s), mate: names[last], tgt: Engine.describe(tgt), bomb: Engine.describe(c),
+            left: g.hands[s].length, mateLeft: g.hands[last].length, out, why: String(r && r.why || '').slice(0, 90), look: /^Looking ahead/.test(r && r.why || '') });
         }
+      }
+      // A play on a teammate's trick that spends 4+ of a rank (e.g. four + one) also breaks a bomb (bug report g65).
+      if (c && !(c.type === 'bomb' || c.type === 'jokerbomb') && tgt && last != null && Game.team(g, last) === Game.team(g, s)) {
+        const cnt = {}; for (const x of c.cards) cnt[x.p] = (cnt[x.p] || 0) + 1;
+        if (Object.values(cnt).some(v => v >= 4)) mb.push({ g: gameNo, seat: s, bot: names[s], team: Game.team(g, s), mate: names[last], tgt: Engine.describe(tgt),
+          bomb: Engine.describe(c) + ' (breaks a bomb)', left: g.hands[s].length, mateLeft: g.hands[last].length, out: res.event === 'over', why: String(r && r.why || '').slice(0, 90), look: /^Looking ahead/.test(r && r.why || '') });
       }
       if (c && !tgt) stats.comboFirst[c.type] = (stats.comboFirst[c.type] || 0) + 1;
     }
     stats.plays += rec.plays.length;
+    for (const m of mb) { m.bomberOut = g.winner === m.seat; m.teamWon = g.winner != null && Game.team(g, g.winner) === m.team; stats.mateBombs.push(m); }
   } else stats.autoWins++;
 
   Object.assign(rec, { bids: g.bids, bidder: g.bidder, partner: g.partner, highBid: g.highBid, winner: g.winner, autoWin: !!g.autoWin, scores: g.scores || {} });

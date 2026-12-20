@@ -375,8 +375,8 @@ const AI = (() => {
       if (r && r.play && r.play.type === 'single' && r.play.key[0] >= 16 && !/joker/i.test(r.why || '') &&
           ctx.hand.filter(c => c.p >= 16).length >= 2 && splitJokers(ctx.hand))
         r.why = `${bombOutChance() < 0.005 ? 'No bomb can still be out' : `A bomb out there looks unlikely (about ${Math.max(1, Math.round(bombOutChance() * 100))}%)`}, so your jokers work better as two single winners than as one bomb: one joker takes this, the other stays for another trick.`;
-      if (opts.lookAhead === false || !LOOK.on) return weakFirst(ctx, r);
-      return weakFirst(ctx, lookAhead(ctx, r, lastScored, opts) || r);
+      if (opts.lookAhead === false || !LOOK.on) return mateBombGuard(ctx, weakFirst(ctx, r));
+      return mateBombGuard(ctx, weakFirst(ctx, lookAhead(ctx, r, lastScored, opts) || r));
     } finally { view = null; }
   }
 
@@ -409,6 +409,21 @@ const AI = (() => {
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
   // If a bomb could still be out there, "sure winners" aren't sure: the bomb must leave just one play.
+  // Vincent (10k-game sim after v3.48): spending a bomb on a teammate's trick should be rare, and the bomber had better win.
+  // A bomb, or any play that uses cards of a 4+ of a kind (four + one, a straight through it...), on a teammate's trick only
+  // goes when it leaves a sure finish; otherwise pass and let the teammate keep the trick.
+  function mateBombGuard(ctx, r) {
+    const c = r && r.play, t = ctx.target;
+    if (!c || !t || ctx.lastSeat == null || ctx.lastSeat === ctx.me || ctx.teamOf(ctx.lastSeat) !== ctx.teamOf(ctx.me)) return r;
+    const cnt = {}; for (const x of ctx.hand) if (x.p < 16) cnt[x.p] = (cnt[x.p] || 0) + 1;
+    if (!E.isBomb(c) && !c.cards.some(x => cnt[x.p] >= 4)) return r;
+    const rest = removeCards(ctx.hand, c.cards);
+    if (sureFinish(rest)) return r;
+    const reds = rest.filter(x => x.p === E.RJ).length + (ctx.seen || []).filter(p => p === E.RJ).length;
+    const jb = E.allPlays(rest).find(b => b.type === 'jokerbomb' && (b.key[0] >= 1 || reds >= 2));
+    if (jb && plan(removeCards(rest, jb.cards)).length <= 1) return r;
+    return { play: null, why: 'Your teammate holds this trick: don\'t spend a bomb on it unless it wins you the game, so pass.' };
+  }
   function sureFinish(rest) {
     if (!rest.length) return true;
     const pl = plan(rest);
@@ -1216,7 +1231,9 @@ const AI = (() => {
     if (partnerLeads && race && ctx.counts[lastSeat] > 2) {
       // racing: shed cards even over a teammate, as long as it doesn't break up the hand
       // ...but never spend a 2 or joker on a teammate's trick (that isn't shedding) unless it takes me out (jokers are for the landlords' cards).
-      const shed = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.1
+      // Bug report g65: never break a bomb for it either (Alice put 9999+3 on Vincent's full house on trick 1).
+      const bombIds = new Set(plan(hand).filter(c => E.isBomb(c)).flatMap(c => c.cards.map(x => x.id)));
+      const shed = scored.find(x => !E.isBomb(x.c) && x.cost <= baseCost + 0.1 && !x.c.cards.some(c => bombIds.has(c.id))
         && (x.c.key[0] < 15 && !x.c.cards.some(c => c.p >= 15) || handCost(removeCards(hand, x.c.cards)) <= 1));
       if (shed) return { play: shed.c, why: `${raceWhy}: shed cards even on your teammate's trick.` };
       // Early on nobody knows who's racing, so a 2 (never a joker) on a teammate's trick is fine to win the lead and
