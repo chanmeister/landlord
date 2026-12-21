@@ -544,6 +544,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   bomberOut, teamWon}; summary script pattern /tmp/t/mb.js. 10k games (seeds 301-304 x 2500, look-ahead 24) before/after:
   teammate bombs 462 -> 255 (45 -> 25 per 1000 games); bomber won 289/462 -> 245/255; 186 are v3.33 sure joker-bomb finishes.
   Landlords at bid 3/4/5: 43.7/50.9/51.0% -> 44.3/49.1/47.3%; 0 illegal/errors. 26 bottest cases.
+- v3.50 (Vincent: "sometimes the best defense is bomb then lead something different like 5 card hands"): `mateBombGuard`
+  lets a block bomb through on a teammate's trick when a landlord on 1-2 cards acts before the trick returns, the inner why was a
+  "could go out" block, and the rest of the hand has a non-bomb plan play with more cards than that landlord holds (why "..., then
+  lead your straight (5): they can't follow it with one card"). 10k sim (same seeds): teammate bombs 255 -> 292; these blocks 50
+  (bomber won 2, team won 20); landlords at bid 3/4/5 44.3/49.1/47.3 -> 44.9/48.7/47.0%. 27 bottest cases.
+  Vincent's rule (21 Dec): bombs should almost never pre-empt a landlord; bomb their play after they make it.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

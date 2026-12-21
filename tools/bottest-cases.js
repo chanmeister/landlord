@@ -105,5 +105,17 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       ],
       me: 0, bidder: 3, bid: 4, target: 'K', lastSeat: 5, history: [[5, 'K']] }),
       expect: { test: c => !c || !c.cards.some(x => x.p === 9) } },
+    // v3.50 (Vincent): the exception: block a 1-2 card landlord with a bomb when a lead they can't follow comes next.
+    { name: 'bomb a teammate\'s trick to block, then lead a 5-card straight', ctx: () => built({
+      seats: [
+        { name: 'Mandy', team: 'T', hand: '9 9 9 9 3 4 5 6 7 10 Q K' },
+        { name: 'Chucky', team: 'L', hand: 1 },
+        { name: 'Jono', team: 'T', hand: 9 },
+        { name: 'Maz', team: 'L', hand: 12 },
+        { name: 'May', team: 'T', hand: 10 },
+        { name: 'Nick', team: 'T', hand: 8 },
+      ],
+      me: 0, bidder: 3, bid: 4, target: 'K', lastSeat: 5, history: [[5, 'K']] }),
+      expect: { play: '9 9 9 9' } },
   ];
 };

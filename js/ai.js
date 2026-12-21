@@ -422,6 +422,15 @@ const AI = (() => {
     const reds = rest.filter(x => x.p === E.RJ).length + (ctx.seen || []).filter(p => p === E.RJ).length;
     const jb = E.allPlays(rest).find(b => b.type === 'jokerbomb' && (b.key[0] >= 1 || reds >= 2));
     if (jb && plan(removeCards(rest, jb.cards)).length <= 1) return r;
+    // Vincent: the one good block. A landlord on 1-2 cards who could go out over the trick (they act before it comes back):
+    // bomb, then lead a shape they can't follow (more cards than they hold), e.g. a 5-card hand.
+    const myTeam = ctx.teamOf(ctx.me), back = ctx.order.indexOf(ctx.lastSeat);
+    const near = ctx.order.slice(0, back < 0 ? undefined : back).filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0 && ctx.counts[s] <= 2);
+    if (E.isBomb(c) && near.length && /go out/.test(r.why || '')) {
+      const k = Math.max(...near.map(s => ctx.counts[s]));
+      const lead = plan(rest).filter(d => !E.isBomb(d) && d.n > k).sort((a, b) => b.n - a.n)[0];
+      if (lead) return { play: c, why: `${r.why.replace(/\.$/, '')}, then lead your ${E.describe(lead).replace(/^./, x => x.toLowerCase())}: they can't follow it with ${k === 1 ? 'one card' : 'two cards'}.` };
+    }
     return { play: null, why: 'Your teammate holds this trick: don\'t spend a bomb on it unless it wins you the game, so pass.' };
   }
   function sureFinish(rest) {
