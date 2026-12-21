@@ -539,7 +539,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   plays using plan-bomb cards (she plays AAA77). (2) ai.js `mateBombGuard(ctx, r)`, last step of `choosePlay` (look-ahead too):
   on a teammate's trick, a bomb or any play using cards of a rank I hold 4+ of passes unless it leaves `sureFinish(rest)` or an
   unbeatable joker bomb + <= 1 play. (3) g1 ("auto passed me" on Nick's 22223, holding KKKKK): NOT reproduced; Playwright replay
-  of the deal with scripted bots (/tmp/t/g1.js) shows Play/Pass at his turn, and the code stops at his turn. Asked Vincent.
+  of the deal with scripted bots (/tmp/t/g1.js) shows Play/Pass at his turn, and the code stops at his turn. Vincent: game went on, he finished it, not sure the buttons showed; no app change, report moved to fixed/
   tools/sim.js now records every teammate bomb (and four-of-a-kind-breaking play) in `stats.mateBombs` {bot, why, left, out,
   bomberOut, teamWon}; summary script pattern /tmp/t/mb.js. 10k games (seeds 301-304 x 2500, look-ahead 24) before/after:
   teammate bombs 462 -> 255 (45 -> 25 per 1000 games); bomber won 289/462 -> 245/255; 186 are v3.33 sure joker-bomb finishes.
