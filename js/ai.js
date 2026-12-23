@@ -405,6 +405,9 @@ const AI = (() => {
   const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false, feedFirst: true };
   // v3.43 free shed on a teammate's low play: gain = how much the shed must improve the hand cost (minus aggr x aggr), fc = landlord follow chance.
   const TSHED = { on: true, gain: 0.4, aggr: 0.15, fc: 0.5 };
+  // Winning the lead (part 20b finding 3), tuned with tools/ab.js: lead = weight of the lead budget when choosing a lead;
+  // hold = how much stronger the rest of a landlord's hand must be before an early bomb.
+  const WINPLAN = { lead: 0.2, hold: 1 };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -871,9 +874,30 @@ const AI = (() => {
     if (out) return { play: out, why: 'Plays out your last cards to win.' };
 
     const baseCost = handCost(hand);
+    // Lead budget (Vincent, part 20b finding 3): low cards can hardly ever beat anything, so each needs a lead of its own.
+    // Count the leads the hand needs (every play that's unlikely to go out on someone else's trick, less the last one)
+    // against the tricks it can expect to win. short(h) = leads still missing.
+    const FEED = [0, 0, 0, 0, 0, 0, 0.05, 0.1, 0.2, 0.3, 0.45, 0.55, 0.65, 0.75, 0.85, 0.9, 1, 1];
+    const feedChance = c => (FEED[c.key[0]] || 0) * (c.n <= 2 ? 1 : c.n === 3 ? 0.6 : c.n === 5 ? 0.45 : 0.1);
+    const winMemo = new Map();
+    const winChance = c => {
+      if (E.isBomb(c)) return 0.95;
+      const k = c.type + c.n + ':' + c.key.join();
+      if (!winMemo.has(k)) winMemo.set(k, isWinner(c, true) ? 1 - bombOutChance() * 0.5
+        : c.n === 1 ? 1 - beatChance(c) : c.key[0] >= 12 || c.n >= 5 ? 1 - followChance(c, opponents.filter(s => ctx.counts[s] > 0), 40) : 0);
+      return winMemo.get(k);
+    };
+    const short = (h, own) => {
+      let need = -1 - own, win = 0;
+      for (const c of plan(h)) { const w = E.isBomb(c) || c.key[0] >= 14 || c.n >= 5 || isWinner(c, true) ? winChance(c) : 0; win += w; need += (1 - w) * (1 - feedChance(c)); }
+      return Math.max(0, need - win);
+    };
+    const wp = target ? 0 : WINPLAN.lead; // leads only: weighing it when following didn't win more games
+    const short0 = wp ? short(hand, 1) : 0;
     const scored = cands.map(c => {
       const after = removeCards(hand, c.cards);
       let cost = handCost(after);
+      if (wp) cost += wp * (short(after, winChance(c)) - short0);
       const top = E.isBomb(c) ? 50 : c.key[0];
       // prefer dumping low stuff, keep strength
       cost += top * 0.012;
@@ -1313,7 +1337,7 @@ const AI = (() => {
       const outNow = bombs.find(x => plan(removeCards(hand, x.c.cards)).length <= 1);
       if (outNow) return { play: outNow.c, why: 'Bomb, then lead your last play to go out.' };
       const b = bombs[bombs.length > 1 ? 0 : 0];
-      const afterCost = handCost(removeCards(hand, b.c.cards));
+      const afterCost = handCost(removeCards(hand, b.c.cards)) + (myTeam === 'L' ? WINPLAN.hold : 0);
       if (b.c.type === 'jokerbomb') {
         // Save joker bombs: only for stopping someone who's making a move, or when the rest of the hand is strong.
         const move = danger || racerHolds;
@@ -1344,7 +1368,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN };
 })();
 if (false) module.exports = AI;
 
