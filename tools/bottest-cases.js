@@ -167,5 +167,10 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       return { ...c, hand: c.hand.filter(x => !gone.includes(x.p)), target: null, lastSeat: null, counts: { ...c.counts, [c.me]: 10, [i]: c.counts[i] - 1 },
         seen: [...c.seen, 15, 16, 6, 6, 6, 6], history: [...c.history, { seat: c.me, ps: [15] }, { seat: i, ps: [16] }, { seat: c.me, ps: [6, 6, 6, 6] }] };
     }, expect: { n: 5 } }, // the full house or JJJJ + 3: either way the other one goes out next
+    // ---- v3.59 (bug report g70, Vincent): Maz (farmer) held 3 4 5 5 6 888 10 Q K 2 and put a 5 on Nick's 4, breaking 88855
+    // for a 2-3-4-5-6 straight she never led. Her single 4 out of 4 4 5 5 before that was fine: 55 still made the full house.
+    { name: 'g70 #55 Maz keeps the 55 that makes her full house', ctx: () => fromCode(R + '2026-12-23-g70-p69-mga93.txt', 55),
+      expect: { type: 'single', not: ['5', '8'] } },
+    { name: 'g70 #7 Maz may still lead a low single', ctx: () => fromCode(R + '2026-12-23-g70-p69-mga93.txt', 7), expect: { n: 1, maxRank: '6' } },
   ];
 };

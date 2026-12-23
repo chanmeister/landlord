@@ -8,7 +8,7 @@ const AI = (() => {
   const planMemo = new Map();
   function plan(hand, noSplit) {
     const sj = !noSplit && splitJokers(hand);
-    const key = hand.map(c => c.p).sort((a, b) => a - b).join(',') + (sj ? '|s' : '');
+    const key = hand.map(c => c.p).sort((a, b) => a - b).join(',') + (sj ? '|s' : '') + (view ? '|' + view.seat : ''); // the seat changes what a straight costs (straightCost)
     let hit = planMemo.get(key);
     if (!hit) {
       hit = bestPlan(E.sortCards(hand), 2, sj).map(c => c.cards.map(x => x.p));
@@ -37,7 +37,7 @@ const AI = (() => {
     }
     // The unseen cards as a pretend hand (up to 4 of each), to ask "could anything out there beat this?"
     const fake = []; for (const p of E.ALL_POWERS) for (let i = 0; i < Math.min(u[p], 4); i++) fake.push({ p, id: 'u' + p + '_' + i, suit: '' });
-    return { u, opps, counts: ctx.counts, passed, fake, memo: new Map(), gamble: gambleNow(ctx), aggr: profOf(ctx.profile).aggr };
+    return { seat: seatRole(ctx), u, opps, counts: ctx.counts, passed, fake, memo: new Map(), gamble: gambleNow(ctx), aggr: profOf(ctx.profile).aggr };
   }
   // Could any unseen cards make a (non-bomb) play that beats c?
   function unseenCanBeat(c) {
@@ -113,12 +113,41 @@ const AI = (() => {
     return out;
   }
 
+  // Power of the hands vs how many plays are left (Vincent, g70: Maz broke 88855 for a 2-3-4-5-6 straight she never led).
+  // Only while playing (bids and middle cards are valued as before). Straights that a sure winner makes aren't charged.
+  // low2: a straight that uses a 2 as its low card gives up a stopper for the weakest straight.
+  // orphan: a straight that takes one card of a pair leaves a single to shed (farmers in front of a landlord only).
+  // seat: how far a farmer's seat (`seatRole`) moves low2. fullHouse: playing a single from the last pair a triple needs.
+  const POWER = { low2: 1, orphan: 0.6, seat: 0.8, fullHouse: 0.8 };
+  // A farmer's job by seat, -1 (race) to 1 (defend): in front of the bidder defend, more so at a high bid; in front of the
+  // partner defend too, a bit less; right after a landlord, they lead into me, so race: fewer plays matter more.
+  function seatRole(ctx) {
+    if (ctx.teamOf(ctx.me) !== 'T') return 0;
+    const act = (ctx.order || []).filter(s => ctx.counts[s] > 0), next = act[0], prev = act[act.length - 1];
+    const bid = (ctx.maxBid && ctx.bidder != null && ctx.maxBid[ctx.bidder]) || 3, big = Math.max(0, Math.min(1, (bid - 3) / 4));
+    if (next != null && ctx.teamOf(next) === 'L') return next === ctx.bidder ? 0.6 + 0.4 * big : 0.4 + 0.2 * big;
+    return prev != null && ctx.teamOf(prev) === 'L' ? -0.7 : 0;
+  }
+  // What a straight in the plan costs in power.
+  function straightCost(c, pl) {
+    const low2 = c.cards.some(x => x.p === 15) && c.cards.some(x => x.p === 3) ? POWER.low2 * (1 + POWER.seat * view.seat) : 0;
+    if (view.seat <= 0) return low2;
+    const orphans = c.cards.filter(x => { const o = pl.filter(d => d !== c && d.cards.some(y => y.p === x.p)); return o.length === 1 && o[0].n === 1; }).length;
+    return low2 + POWER.orphan * view.seat * orphans;
+  }
+  // Would playing one card of rank p break the last pair that a triple needs for a full house?
+  function losesFullHouse(hand, p) {
+    const n = Object.entries(E.countMap(hand)).filter(([q]) => q < 16), pairs = n.filter(e => e[1] === 2);
+    return pairs.some(e => +e[0] === p) && pairs.length <= n.filter(e => e[1] === 3).length;
+  }
+
   function planCost(pl) {
     let cost = 0;
     for (const c of pl) {
       const top = E.isBomb(c) ? 99 : c.key[0];
       if (isWinner(c)) { cost += 0.25; continue; }
       cost += 1;
+      if (view && c.type === 'straight') cost += straightCost(c, pl);
       if (E.isBomb(c)) cost -= 1.2;
       else if (top <= 9 && (c.type === 'single' || c.type === 'pair')) cost += 0.35;
       else if (top >= 15) cost -= 0.4;
@@ -130,6 +159,7 @@ const AI = (() => {
     let best = greedyPlan(hand, { splitJ: sj }), bc = planCost(best);
     const consider = pl => { const c = planCost(pl); if (c < bc - 1e-9) { best = pl; bc = c; } };
     const g0 = E.groups(hand);
+    if (view) consider(greedyPlan(hand, { splitJ: sj, straights: false }));
     if (Object.keys(g0).some(p => p < 16 && g0[p].length >= 4)) consider(greedyPlan(hand, { keepBombs: false, splitJ: sj }));
     if (depth > 0) {
       for (const r of E.runs(g0, 1, 5)) {
@@ -142,7 +172,7 @@ const AI = (() => {
     return best;
   }
 
-  function greedyPlan(hand, { keepBombs = true, splitJ = false } = {}) {
+  function greedyPlan(hand, { keepBombs = true, splitJ = false, straights = true } = {}) {
     let rest = E.sortCards(hand);
     const out = [];
     const take = cards => {
@@ -160,7 +190,7 @@ const AI = (() => {
     g = E.groups(rest);
     for (const p of Object.keys(g).map(Number)) if (p < 16 && g[p].length >= (keepBombs ? 4 : 5)) take(g[p]);
     // straights: prefer ones that consume many singletons
-    for (;;) {
+    while (straights) {
       g = E.groups(rest);
       const rs = E.runs(g, 1, 5);
       if (!rs.length) break;
@@ -910,6 +940,7 @@ const AI = (() => {
       // prefer dumping low stuff, keep strength
       cost += top * 0.012;
       if (E.isBomb(c)) cost += 1.6 + (c.type === 'jokerbomb' ? 0.8 + 0.4 * c.key[0] : 0); // joker bombs are worth saving (more so with a red joker)
+      if (c.n === 1 && losesFullHouse(hand, top)) cost += POWER.fullHouse;
       // Near the end, a bigger hand that leaves one single is strong: the single can still go on someone else's lead.
       if (!E.isBomb(c) && c.n >= 2 && after.length === 1) cost -= 0.6;
       // a 2 or joker is a control card: don't spend it on a low trick unless someone is getting close
@@ -1401,7 +1432,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP, POWER };
 })();
 if (false) module.exports = AI;
 

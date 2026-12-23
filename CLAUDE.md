@@ -597,6 +597,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   tools/ab.js, look-ahead off, 1267 deals: TWO farmers +0.9% (z 2.5), landlords -0.3% (z -1.3); SAVE farmers -0.3% (z -0.5, even). Look-ahead on: 1560 deals, farmers 58 gained / 38 lost
   (+1.3%, z 2.0), landlords 8 / 10 (even).
   `lookAhead: true` on a bottest case runs it with look-ahead. 3 cases (34 pass).
+- v3.59 (bug report g70 p69, Vincent: Maz broke 88855 to put a 5 on Nick's 4): NOT a recent break, v1.72-v3.58 all do it. The planner counted a
+  2-3-4-5-6 straight (fewer plays), so the spare 5 looked free; she never led it. Sim: ~1 in 4 bot singles split a pair, and the other card went out in a
+  straight only ~1 in 4 times. Vincent: weigh the power of the hands vs how many plays are left, by seat. ai.js `POWER` (only while playing, bids unchanged):
+  `low2` 1 = a straight with a 2 as its low card costs a stopper; `orphan` 0.6 = a straight that leaves one card of a pair as a single (farmers in front of a
+  landlord only); `seat` 0.8 x `seatRole` (-0.7 right after a landlord = race, 0.6-1 before the bidder by bid, 0.4-0.6 before the partner) scales low2;
+  `fullHouse` 0.8 = playing a single from the last pair a triple needs. `plan` also tries no straights at all; its memo key has the seat.
+  Her 4 from 44 55 stays (55 still makes the full house; Vincent: decent play), then she plays the 10 on the 4.
+  tools/ab.js look-ahead ON, 3120 deals: landlords 217 gained / 215 lost, farmers 268 / 255 (even). With look-ahead off low2 looked like +3% for landlords (z 3.6):
+  it didn't hold. A flat charge for every split pair gained nothing. 2 cases (36 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
