@@ -611,6 +611,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `playableRanks(hand, target)` = every rank that is in any legal play, all copies tinted; bombs count, so a four lights up on every trick; the spare card
   of a four + one doesn't (any card fits). play.js `markPlayable()` (from `renderHand` and `setControls`) sets `.can`; `turnAt` goes stale by itself after a
   play or undo. Checked against a brute-force of every subset (1500 random hands) and in Playwright: nothing tinted exactly when Pass is gold.
+- v3.61 (Vincent): Highlight playable cards is Off by default (Store `highlight` default ''); a colour someone picked stays.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
