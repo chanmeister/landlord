@@ -1,0 +1,4 @@
+Landlord bug report (v3.51, game 70, play 39)
+Replay step 39 of 90, trick 3
+The farmer (Alice) in front of the Big Landlord (Nick) is too liberally using her bombs.  Twice she bombs a pair leading into the landlord presumably to not let the landlord play on it.  But then they lead a small pair right into the landlord so the bombs were misplayed, they brought no advantage.  In scenarios like this the farmer should save bombs to bomb the landlord's play.  In this case, let the landlord play and if they do then consider bombing.
+LL3-JqHJRQMPLSW50ZWxsaWdhdGVHgxNWmnpQt4WvLJPNGSra8TrfbPWEk2x6TXslCVCCAXxY13VIEnL5kORQlEDCpAFEDCtdVVKVVKBMkBCEIu7vDJd3.8AwCQEwCcC.8MzXf.wu8IrwpcFKeFo.-ELEnhW..hAIJEhJ4yRU.-CBoIjAAX.5AA2.-QACaAA.-Adj
