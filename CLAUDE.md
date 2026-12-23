@@ -58,7 +58,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
   (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
   3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
-- Multiplayer: `tools/mptest/` (see its README): 51 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 52 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -562,10 +562,16 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   report could be made): after an ONLINE game play.js `net` was still set (`rpEnd` restores it for the results; `stop()` never clears it),
   so `start()` took `netOpts.g`, the finished game with its leftover hands, instead of the saved deal. `playDeal` now clears `net`/`netOpts`;
   if this phone is still at the online table (`api.atTable`) it keeps `backNet`, so ‹ / Home from the practice deal go to the lobby, and the
-  host's next game still pulls the player in. mptest 51 (fails on v3.51). `toCode` needs every hand, so a non-host can't make a code mid-game online.
+  host's next game still pulls the player in. mptest 51 (fails on v3.51).
 - v3.53 (Vincent): 🎮 Play this deal › Keep the bids no longer acts the bidding out: play.js `biddingLoop` applies `g.scriptBids` at once
   after the deal and goes straight to the middle cards (the toast still says who won the bid). A bug report from mid-bidding applies the bids
   it has, then bidding goes on live. Tested (Playwright): you as bidder / partner / farmer, mid-bidding, all passed, Bid again.
+- v3.54 (Vincent): 🐞 during an online game from a phone that isn't the host's (player or watcher) made a code that wouldn't load (unseen
+  cards are placeholders, ids 1000+). play.js `fillUnseen(rec)`: known cards stay where they belong (own hand, own middle cards, all plays), the
+  rest are dealt at random. 🐙 Send keeps the report in Store `bugWait` until the game ends (`heldGameOver`, after `net.end`), then sends it with
+  the real cards of the whole game (the header's play number = where they were). Leaving, a called-off game or closing the app sends the guessed
+  version (`releaseHeld`: 5 s after `stop()`, 3 s after load) with "their unplayed cards are guesses" in the note: don't trust bot reasons
+  about unplayed cards in those. 📤 Share gives the guessed code at once. mptest 52; 1872 simulated guest views all loaded and replayed.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

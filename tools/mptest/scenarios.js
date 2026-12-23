@@ -926,4 +926,70 @@ module.exports = [
     t.ok((await meta()).gameNo === 2, 'game 2 runs');
     await t.gameEnds(ps); await t.logOk();
   }],
+  // ---- v3.54 (Vincent): a mid-game bug report from a phone that isn't the host's made a code that wouldn't load ----
+  ['🐞 mid-game from a player and a watcher: the code loads, and it is sent with the real cards at the end (guessed ones if they leave)', async t => {
+    const ps = await table(t, ['Ann', 'Ben']); const [a, b] = ps;
+    const w = await t.phone('Cat').open();
+    const posts = {};
+    const relay = async p => { // the relay button needs https: switch that check off, and catch what is sent
+      posts[p.name] = [];
+      await p.ctx.route(/\/js\/play\.js/, async route => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()).replace("&& location.protocol === 'https:'", '') }); });
+      await p.ctx.route(/landlord-bug-relay/, route => { if (route.request().method() === 'POST') posts[p.name].push(JSON.parse(route.request().postData())); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{}' }); });
+      await p.reopen();
+    };
+    await relay(b); await relay(w); await relay(a);
+    const report = async (p, note) => {
+      await p.ev(note => { document.querySelector('#play [aria-label="Report a bug"]').click(); document.querySelector('.modal .codebox').value = note; }, note);
+      await p.clickText('.modal button', /Send to Vincent/);
+    };
+    // load a code and play it through the rules: every play must come from that player's own cards
+    const check = (p, code) => p.ev(code => {
+      const r = History.fromCode(code), g = Game.create({ dir: r.dir, firstBidder: r.firstBidder });
+      g.hands = r.hands.map(h => h.slice()); g.initialHands = g.hands.map(h => h.slice()); g.kitty = r.kitty;
+      r.bids.forEach(x => Game.placeBid(g, x.seat, x.amount));
+      if (r.plays.length) Game.applyKitty(g, r.k);
+      let bad = 0; for (const x of r.plays) { const cs = x.ids ? x.ids.map(id => g.hands[x.seat].find(c => c.id === id)) : null; if ((cs && cs.some(c => !c)) || !Game.play(g, x.seat, cs).ok) bad++; }
+      return { bad, plays: r.plays.length, lens: r.hands.map(h => h.length).join(), me: r.hands[0].map(c => c.id).sort((x, y) => x - y).join(), all: r.hands.map(h => h.map(c => c.id).sort((x, y) => x - y).join()).sort().join('|') };
+    }, code);
+    const deal = async () => (await db.get('secret')).hands.map(h => h.slice().sort((x, y) => x - y).join()).sort().join('|');
+    const priv = async p => (await db.get('priv/' + await seatOf(p))).hand.slice().sort((x, y) => x - y).join();
+    const held = p => p.ev(() => Store.get('bugWait', []));
+
+    // game 1: both report mid-game, then the game ends
+    await startAll(t, ps); await watchNow(t, w);
+    await waitLog(t, 25);
+    const real = await deal(), mine = await priv(b);
+    await report(b, 'from Ben'); await report(w, 'from Cat'); await report(a, 'from Ann');
+    await t.waitFor(() => posts.Ann.length === 1, 5000, "the host's report goes at once");
+    const ca = await check(a, posts.Ann[0].code);
+    t.ok(ca.all === real && !ca.bad, "the host's report has the real cards: " + JSON.stringify(ca));
+    for (const p of [b, w]) {
+      const q = await held(p);
+      t.ok(q.length === 1 && posts[p.name].length === 0, p.name + "'s report waits for the end of the game");
+      const c = await check(p, q[0].code);
+      t.ok(!c.bad && c.plays > 0 && c.lens === '17,17,17,17,17,17', p.name + "'s own code loads and plays through: " + JSON.stringify(c));
+      if (p === b) t.ok(c.me === mine, "Ben's own hand is his real one");
+    }
+    await t.gameEnds([...ps, w]);
+    for (const p of [b, w]) {
+      await t.waitFor(() => posts[p.name].length === 1, 8000, p.name + "'s report is sent at the end");
+      const x = posts[p.name][0], c = await check(p, x.code);
+      t.ok(c.all === real && !c.bad && x.note === 'from ' + p.name && x.play < c.plays, p.name + "'s sent report has the real cards: " + JSON.stringify([c, x.note, x.play]));
+      t.ok((await held(p)).length === 0, 'nothing left waiting');
+    }
+    // game 2: Ben reports and leaves, Cat reports and closes the app; both still arrive, with guessed cards
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await meta()).gameNo === 2 && (await log()).filter(e => e.g === 2).length >= 20, 60000, 'game 2 is under way');
+    await sleep(500);
+    const mine2 = await priv(b);
+    await b.auto(false); await report(b, 'Ben again'); await report(w, 'Cat again');
+    await b.leaveGame('Leave'); await w.reopen();
+    for (const p of [b, w]) {
+      await t.waitFor(() => posts[p.name].length === 2, 15000, p.name + "'s second report is sent");
+      const x = posts[p.name][1], c = await check(p, x.code);
+      t.ok(!c.bad && /are guesses/.test(x.note), p.name + ' sent guessed cards and says so: ' + JSON.stringify([c, x.note]));
+      if (p === b) t.ok(c.me === mine2, "Ben's own hand is real");
+    }
+    await t.gameEnds([a]);
+  }],
 ];
