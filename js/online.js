@@ -612,6 +612,7 @@ const Online = (() => {
   const api = {
     get host() { return isHost; },
     get watching() { return watchingNow; },
+    get atTable() { return here; }, // still at the online table (lobby or game), not gone Home
     scoreTable,
     // A bot plays this seat (a bot seat, or a bot standing in for a player who is away).
     isBot: s => gm.kinds[ab(s)] === 'bot' || !!subs[ab(s)],

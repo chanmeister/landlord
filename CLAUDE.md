@@ -58,7 +58,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
   (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
   3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
-- Multiplayer: `tools/mptest/` (see its README): 47 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 51 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -558,6 +558,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   farmers -0.6% (z -1.7), so farmers were left as in v3.50. Rejected: bombing earlier for the lead (landlords -5 to -7%, farmers -1 to -3%),
   the budget when following (no gain), farmers holding bombs longer (no change). Judge bot changes with look-ahead ON: gains shrink a lot.
   3 bottest cases (30 pass).
+- v3.52 (Vincent: finished a game, ▶ Replay, Dev on, 🎮: the hand started at the middle cards with fewer than 17 cards each, and no bug
+  report could be made): after an ONLINE game play.js `net` was still set (`rpEnd` restores it for the results; `stop()` never clears it),
+  so `start()` took `netOpts.g`, the finished game with its leftover hands, instead of the saved deal. `playDeal` now clears `net`/`netOpts`;
+  if this phone is still at the online table (`api.atTable`) it keeps `backNet`, so ‹ / Home from the practice deal go to the lobby, and the
+  host's next game still pulls the player in. mptest 51 (fails on v3.51). `toCode` needs every hand, so a non-host can't make a code mid-game online.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

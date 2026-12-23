@@ -19,8 +19,9 @@ const PlayMode = (() => {
   }
   // Online table (online.js): net = its game log API, netOpts = this game's {g, names, bots, gameNo}; null when playing bots alone.
   let net = null, netOpts = null;
-  function startNet(o) { stop(); net = o.net; netOpts = o; start(); }
-  function startSession(opts = {}) { net = null; netOpts = null; deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
+  let backNet = null; // practising a deal (🎮) from the online table: ‹ / Home go back to its lobby
+  function startNet(o) { stop(); backNet = null; net = o.net; netOpts = o; start(); }
+  function startSession(opts = {}) { net = null; netOpts = null; backNet = null; deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => false; // Hints setting removed in v3.40 (Vincent: not needed unless the game is monetized); code kept
   let g, epoch = 0, sel = new Set(), hintCycle = { list: [], i: 0 }, humanResolve = null, gameNo = 1;
@@ -1251,7 +1252,7 @@ const PlayMode = (() => {
 
   // After a normal game: deal the next one. After a practice deal (developer options): play the same deal
   // again, since a "next game" there would leave practice and start a new, counted game.
-  function goHome() { if (net) { const n0 = net; stop(); n0.lobby(); } else App.home(); }
+  function goHome() { const n0 = net || backNet; stop(); if (n0) n0.lobby(); else App.home(); }
   function nextBtn(close) {
     if (net) return net.host ? h('button', { class: 'btn gold', onclick: () => { close(); net.next(); } }, 'Next game')
       : h('button', { class: 'btn', disabled: true }, 'The host starts the next game');
@@ -1329,8 +1330,7 @@ const PlayMode = (() => {
       return;
     }
     if (live && !(await confirm('Leave this game?', 'The current hand will be abandoned. Scores from finished games are kept.', 'Leave'))) return;
-    const n0 = net; stop();
-    if (n0) n0.lobby(); else App.home();
+    goHome();
   }
 
   function stop() { epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); UI.zoomable(false); }
@@ -1390,6 +1390,10 @@ const PlayMode = (() => {
   // Developer options → play a saved deal live against the current bots.
   function playDeal(rec, keepBids) {
     stop();
+    // v3.52 (Vincent): after an online game `net` was still set, so start() dealt that finished game's leftover hands.
+    // A practice deal is never online; if you're still at the online table, remember it for the way back.
+    if (net && net.atTable) backNet = net;
+    net = null; netOpts = null;
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
     $('#home').classList.add('hidden'); Replay.close();
     deal = { rec, keepBids };

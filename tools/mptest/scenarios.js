@@ -884,4 +884,46 @@ module.exports = [
     await b.auto(true, { pickup: true });
     await t.gameEnds(ps); await t.logOk();
   }],
+  // ---- v3.52 (Vincent): 🎮 in the replay of a finished online game dealt that game's leftover hands (net was still set) ----
+  ['🎮 Play this deal from an online game\'s replay: full 17-card hands, a working bug report, table untouched, back to the lobby', async t => {
+    const ps = await table(t, ['Ann', 'Ben']); const [a, b] = ps;
+    await startAll(t, ps);
+    await t.gameEnds(ps);
+    for (const p of ps) await p.auto(false);
+    const before = JSON.stringify([await log(), (await meta()).gameNo, await db.get('scores')]);
+    const practise = async (p, full) => {
+      await p.ev(full => { Store.set('dev', false); Store.set('replayMode', full ? 'full' : 'summary'); }, full);
+      await p.clickText('.modal button', /▶ Replay/);
+      if (full) await t.waitFor(() => p.ev(() => !!document.querySelector('#rpDealBtn')), 8000, 'full replay opens');
+      await p.ev(() => { Store.set('dev', true); PlayMode.devRefresh(); }); // turned on inside the replay, as he did
+      if (!full) { await p.ev(() => [...document.querySelectorAll('#replay button')].find(x => /Full/.test(x.textContent)).click()); await p.ev(() => document.querySelector('#play [aria-label="Summary view"], #play .rp-mode').click()); }
+      const sel = full ? '#rpDealBtn' : '#replay [aria-label="Play this deal"]';
+      await t.waitFor(() => p.ev(s => !!document.querySelector(s), sel), 8000, '🎮 shows');
+      await p.ev(s => document.querySelector(s).click(), sel);
+      await p.clickText('.modal button', /^Bid again$/);
+      await t.waitFor(() => p.ev(() => document.querySelectorAll('#hand > .card').length > 0), 20000, p.name + "'s practice hand is dealt");
+      const r = await p.ev(() => {
+        let rec = null, err = null; const old = History.toCode;
+        History.toCode = x => { rec = x; try { return old(x); } catch (e) { err = String(e); throw e; } };
+        document.querySelector('#play [aria-label="Report a bug"]').click(); History.toCode = old;
+        const ok = [...document.querySelectorAll('.modal h2')].some(e => /Report a bug/.test(e.textContent));
+        const c = [...document.querySelectorAll('.modal button')].find(e => e.textContent === 'Close'); if (c) c.click();
+        const back = ok && History.fromCode(old(rec));
+        return { hand: document.querySelectorAll('#hand > .card').length, hands: rec && rec.hands.map(x => x.length), title: document.querySelector('#pTitle').textContent, ok, err, back: back && back.hands.map(x => x.length), plays: rec && rec.plays.length };
+      });
+      const all17 = x => !!x && x.length === 6 && x.every(k => k === 17);
+      t.ok(r.hand === 17 && all17(r.hands) && r.plays === 0, `${p.name} practises with 17 cards each: ${JSON.stringify(r)}`);
+      t.ok(r.ok && all17(r.back), `${p.name}'s bug report opens and its code loads: ${JSON.stringify(r)}`);
+      t.ok(/practice/.test(r.title), 'the title says practice: ' + r.title);
+    };
+    await practise(a, true);
+    await practise(b, false);
+    t.ok(JSON.stringify([await log(), (await meta()).gameNo, await db.get('scores')]) === before, 'the online game\'s log and scores are untouched');
+    // ‹ from the practice deal: back to the online lobby, then the next online game starts normally (Ben is still practising)
+    await a.leaveGame('Leave');
+    await t.waitFor(async () => await a.screen() === 'online', 8000, 'Ann is back in the lobby');
+    await startAll(t, ps);
+    t.ok((await meta()).gameNo === 2, 'game 2 runs');
+    await t.gameEnds(ps); await t.logOk();
+  }],
 ];
