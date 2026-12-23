@@ -949,8 +949,12 @@ module.exports = [
       r.bids.forEach(x => Game.placeBid(g, x.seat, x.amount));
       if (r.plays.length) Game.applyKitty(g, r.k);
       let bad = 0; for (const x of r.plays) { if (r.partial && x.ids) g.hands[x.seat] = History.reveal(g.hands[x.seat], x.ids); const cs = x.ids ? x.ids.map(id => g.hands[x.seat].find(c => c.id === id)) : null; if ((cs && cs.some(c => !c)) || !Game.play(g, x.seat, cs).ok) bad++; }
-      return { bad, partial: !!r.partial, unseen: r.hands.map(h => h.filter(c => c.ph).length).join(), counts: g.hands.map(h => h.length).join(), last: JSON.stringify(r.plays[r.plays.length - 1]), plays: r.plays.length, lens: r.hands.map(h => h.length).join(), me: r.hands[0].map(c => c.id).sort((x, y) => x - y).join(), all: r.hands.map(h => h.map(c => c.id).sort((x, y) => x - y).join()).sort().join('|') };
-    }, code);
+      // v3.56: the code holds the reason each bot gave (bids, middle cards, plays), also on phones that can't see its hand
+      const bot = s => !['Ann', 'Ben', 'Cat'].includes(r.names[s]), W = r.why || [], nb = r.bids.length;
+      const noWhy = r.bids.filter((x, i) => bot(x.seat) && !W[i]).length + (r.plays.length && bot(r.bidder) && !W[nb] ? 1 : 0) + r.plays.filter((x, i) => bot(x.seat) && !W[nb + 1 + i]).length;
+      const whys = W.filter(Boolean).length;
+      return { bad, noWhy, whys, len: code.length, partial: !!r.partial, unseen: r.hands.map(h => h.filter(c => c.ph).length).join(), counts: g.hands.map(h => h.length).join(), last: JSON.stringify(r.plays[r.plays.length - 1]), plays: r.plays.length, lens: r.hands.map(h => h.length).join(), me: r.hands[0].map(c => c.id).sort((x, y) => x - y).join(), all: r.hands.map(h => h.map(c => c.id).sort((x, y) => x - y).join()).sort().join('|') };
+    }, code).then(c => { t.ok(!c.noWhy && c.whys > 5, `${p.name}: every bot move in the code has its reason (${c.whys}, ${c.len} letters)`); return c; });
     const deal = async () => (await db.get('secret')).hands.map(h => h.slice().sort((x, y) => x - y).join()).sort().join('|');
     const priv = async p => (await db.get('priv/' + await seatOf(p))).hand.slice().sort((x, y) => x - y).join();
     const held = p => p.ev(() => Store.get('bugWait', []));

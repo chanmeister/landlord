@@ -16,6 +16,7 @@ const P=c=>c.map(x=>x.p===16?'sj':x.p===17?'BJ':({11:'J',12:'Q',13:'K',14:'A',15
 console.log('names',rec.names.join(','),'bidder',rec.names[g.bidder],'bid',g.highBid,'k',rec.k);
 if(g.phase==='kitty')Game.applyKitty(g,rec.k);console.log('partner',rec.names[g.partner]);
 if(process.env.HANDS)g.hands.forEach((h,s)=>console.log(rec.names[s],P(h)));
+if(rec.why)rec.bids.forEach((b,j)=>{if(rec.why[j])console.log(`bid ${rec.names[b.seat]} ${b.amount||'pass'} | in the game: ${rec.why[j]}`);});if(rec.why&&rec.why[rec.bids.length])console.log('middle cards | in the game:',rec.why[rec.bids.length]);
 let i=0;for(const pl of rec.plays){const s=pl.seat;const nm=rec.names[s];
  const counts={};for(let x=0;x<6;x++)counts[x]=g.hands[x].length;const maxBid={};for(let x=0;x<6;x++)maxBid[x]=0;
  for(const b of g.bids)if(b.amount)maxBid[b.seat]=Math.max(maxBid[b.seat],b.amount);
@@ -26,6 +27,6 @@ let i=0;for(const pl of rec.plays){const s=pl.seat;const nm=rec.names[s];
  const cards=pl.ids?pl.ids.map(id=>g.hands[s].find(c=>c.id===id)):null;
  if(show&&(i>=(+process.env.FROM||0))){let r;if(hidden)r={why:'(partial game: hand unknown)'};else try{r=AI.choosePlay(ctx,{lookAhead:false});}catch(e){r={why:'ERR '+e.message}}
   const pick=r.play?P(r.play.cards):'pass';const act=cards?P(cards):'pass';
-  console.log(`#${i} ${nm}(${counts[s]}${Game.team(g,s)}) tgt=${g.target?P(g.target.cards)+'@'+rec.names[g.lastSeat]:'-'} act=${act} bot=${hidden?'?':pick}${!hidden&&pick!==act?' *':''} | ${(r.why||'').slice(0,160)}`+(process.env.HANDS?' | hand '+P(g.hands[s]):''));}
+  console.log(`#${i} ${nm}(${counts[s]}${Game.team(g,s)}) tgt=${g.target?P(g.target.cards)+'@'+rec.names[g.lastSeat]:'-'} act=${act} bot=${hidden?'?':pick}${!hidden&&pick!==act?' *':''} | ${(r.why||'').slice(0,160)}`+(rec.why&&rec.why[rec.bids.length+1+i]?`\n      in the game: ${rec.why[rec.bids.length+1+i]}`:'')+(process.env.HANDS?' | hand '+P(g.hands[s]):''));}
  const res=Game.play(g,s,cards);if(!res.ok){console.log('ILLEGAL',res.err);break;}i++;}
 console.log('winner',rec.names[g.winner]);

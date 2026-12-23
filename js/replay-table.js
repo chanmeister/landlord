@@ -88,9 +88,21 @@ function PlayReplay(T) {
     const nt = rp.notes[i]; showWhy(nt ? nt.seat : null, nt ? nt.text : '');
   }
   function rpNote(st, look) {
+    const nb = rp.rec.bids.length, at = st.t === 'bid' ? g.bids.length : st.t === 'kitty' ? nb : st.t === 'play' ? nb + 1 + g.played.length : -1;
+    const kept = rp.rec.why && rp.rec.why[at]; // the reason the bot gave in the game (v3.56)
+    if (kept) {
+      const seat = st.t === 'kitty' ? rp.rec.bidder : st.seat, deck = Engine.buildDeck();
+      const did = st.t === 'bid' ? (st.amount ? 'bid ' + st.amount : 'passed') : st.t === 'kitty' ? `took ${rp.rec.k} of the middle cards` : st.ids ? Engine.describe(Engine.classify(st.ids.map(id => deck[id]))) : 'pass';
+      let now = '';
+      if (st.t === 'play' && !rp.rec.partial && g.phase === 'play' && g.turn === seat && !/^played by you/.test(kept) && (look || !/^Looking ahead/.test(kept))) {
+        const r = AI.choosePlay(ctxFor(seat), look ? {} : { lookAhead: false });
+        if (!samePlay(st.ids, r.play)) now = ` · now it would play ${botWhy(r)}`;
+      }
+      return { seat, bid: st.t !== 'play', text: `${did} · ${kept}${now}` };
+    }
     if (rp.rec.partial && (st.t === 'bid' || st.t === 'play' || st.t === 'kitty')) { // the bot's hand is unknown: no reasons to work out
       const s = st.t === 'kitty' ? rp.rec.bidder : st.seat;
-      return s ? { seat: s, bid: st.t !== 'play', text: 'Partial game: this hand is unknown, so the bot\'s reasons can\'t be shown' } : null;
+      return s ? { seat: s, bid: st.t !== 'play', text: 'Partial game: this hand is unknown and no reason was kept' } : null;
     }
     if (st.t === 'bid' && st.seat !== 0 && g.phase === 'bidding') {
       const now = AI.bid(g.hands[st.seat], g.highBid, () => 1, profileOf(st.seat));

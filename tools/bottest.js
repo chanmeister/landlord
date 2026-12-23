@@ -106,5 +106,11 @@ for (const t of cases) {
   if (errs.length) { fail++; console.log(`FAIL ${t.name}: got ${got} (${errs.join('; ')})\n     why: ${why.slice(0, 200)}\n     ${t.note || ''}`); }
   else { pass++; if (process.env.VERBOSE) console.log(`ok   ${t.name}: ${got} | ${why.slice(0, 140)}`); }
 }
+// A code saved with bots' reasons (v3.56) must always load: fails if WHY_PRIMER or the coder in history.js changes.
+if (!goldenOk()) { fail++; console.log('FAIL golden code: the bots\' reasons no longer decode (never change WHY_PRIMER or Coder in history.js; add a new code version)'); } else pass++;
+function goldenOk() {
+  const g = JSON.parse(fs.readFileSync(path.join(__dirname, 'why-golden.json'), 'utf8'));
+  try { return JSON.stringify(History.fromCode(g.code).why) === JSON.stringify(g.why); } catch (e) { return false; }
+}
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

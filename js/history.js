@@ -9,13 +9,20 @@ const History = (() => {
       bids: g.bids.map(b => ({ seat: b.seat, amount: b.amount })), bidder: g.bidder, partner: g.partner, highBid: g.highBid,
       k: g.kittyKeep ? g.kittyKeep.bidder.length : 3,
       plays: g.played.map(e => ({ seat: e.seat, ids: e.combo ? e.combo.cards.map(c => c.id) : null })),
-      winner: g.winner, scores: Object.assign({}, g.scores), autoWin: !!g.autoWin,
+      winner: g.winner, scores: Object.assign({}, g.scores), autoWin: !!g.autoWin, why: whyList(g),
     };
     const list = Store.get('history', []);
     list.unshift(rec);
     // Keep the last 15 games, plus every game marked ⭐ Keep (those never drop off).
     let n = 0; Store.set('history', list.filter(r => r.kept || ++n <= 15));
     return rec;
+  }
+  // The bots' reasons as they were given in the game (v3.56), one text per bid, then the middle cards, then per play ('' = none).
+  // play.js keeps them in g.why while the game runs.
+  function whyList(g) {
+    const y = g.why || { b: [], k: '', p: [] };
+    const all = [...g.bids.map((_, i) => y.b[i] || ''), y.k || '', ...(g.played || []).map((_, i) => y.p[i] || '')];
+    return all.some(Boolean) ? all : undefined;
   }
   function toggleKeep(when) {
     const list = Store.get('history', []), r = list.find(x => x.when === when);
@@ -97,12 +104,149 @@ const History = (() => {
   const bitsFor = n => (n <= 1 ? 0 : Math.ceil(Math.log2(n)));
   const b64 = bytes => { let s = ''; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   function nextSeat(prev, dir, hands) { for (let i = 1; i <= 6; i++) { const s = ((prev + dir * i) % 6 + 6) % 6; if (hands[s].length) return s; } return prev; }
+  // Bots' reasons in a code (v3.56): packed with a small context-mixing coder (integer maths only, so every phone gets the same
+  // result) that first reads WHY_PRIMER, typical reasons. FROZEN: changing WHY_PRIMER or Coder breaks every saved code that holds
+  // reasons (a new wording still works, it just packs a little worse). To change it, add a new code version.
+  const WHY_PRIMER = [
+    "strength 4.6 (0 bombs, 9 plays to empty) → worth up to nothing · rock (0) defender",
+    "strength 5.8 (1 bomb, 8 plays to empty) · very cautious: won't bid without 2 bombs and strong support → worth up to nothing · very cautious (1) defender",
+    "strength 6.1 (0 bombs, 9 plays to empty) · highest level: bids 3 on anything, but no bomb or 3+ triples to go higher → worth up to 3 · maniac (10) racer",
+    "strength 7.4 (1 bomb, 7 plays to empty) · aggressive: counts it as 8.4 → worth up to 3 · held back to let others commit first · aggressive (7) balanced",
+    "strength 8.2 (1 bomb, 8 plays to empty) → worth up to 3 · normal (5) balanced",
+    "strength 9.3 → takes 3 (12+ takes 2, 9+ takes 3, weaker takes 4; aggressive, so takes more hoping for bombs and jokers); Nick gets 3",
+    "strength 7.9 → takes 5 (12+ takes 2, 9+ takes 3, weaker takes 4; highest level, so always takes all 5); Brenda gets 1",
+    "played by you 🎮",
+    "Looking ahead at 120 possible deals of the unseen cards: passing wins about 62%, against 45% for your Pair of Ks.",
+    "Mandy Nick Alice Jono Chucky Brenda May looks like they're racing: leave their trick alone.",
+    "Maz has 2 cards left: lead your lowest pair so they can follow and go out.",
+    "You play just before the bidder: your hand may go out, so shed your low cards.",
+    "Bomb to take control and run out your hand.",
+    "Bomb, then lead your last play to go out.",
+    "The landlords bid 6: don't let either landlord take the lead.",
+    "An opponent is making a run: your Single RJ surely holds, so it takes the trick and keeps your other joker.",
+    "An opponent with 5 cards left could go out on this: block it.",
+    "You play just before a landlord: your hand may go out, so shed a low single.",
+    "An opponent has 1 card left and holds this trick: take it, even if it breaks up your hand.",
+    "Lead your single 6 while you have the lead: it can hardly ever beat anyone else's play, so leading it is the only way to get rid of it. If anyone beats it, your Single 2 can take the lead back.",
+    "An opponent has 1 card left and holds this trick: bomb to stop them.",
+    "An opponent looks like they're racing, but a teammate after you can likely beat this: keep your hand whole.",
+    "An opponent is nearly out: bomb to stop them.",
+    "You play just before the bidder: lead a shape the landlords have been passing on.",
+    "An opponent looks like they're racing: this is what the joker bomb is for.",
+    "You play just before a landlord: they didn't win the bid, so their hand may only be support: shed a low single.",
+    "An opponent is making a move: this is what the joker bomb is for.",
+    "You play just before the bidder: lead pairs the landlords have been passing on.",
+    "Two plays left: lead the strong one, then go out.",
+    "An opponent looks like they're racing, so contest it even if it breaks a set.",
+    "You play just before the bidder: lead a long hand few players can follow. (look-ahead: 120 deals, wins ~50%)",
+    "Your teammate holds this trick: don't spend a bomb on it unless it wins you the game, so pass.",
+    "Nobody can beat this joker bomb: play it, then lead your last play to go out.",
+    "An opponent has 5 cards left and holds this trick: take it, even if it breaks up your hand.",
+    "An opponent has 6 cards left and holds this trick: bomb to stop them.",
+    "An opponent has 1 card left and holds this trick: take it. (look-ahead: 120 deals, wins ~17%)",
+    "An opponent looks like they're racing: bomb to stop them.",
+    "Your hand can go out before the landlords, so race: bomb to take control and run out your hand.",
+    "Near the end: play the big hand and keep one single. The single can still go on someone else's lead.",
+    "Your hand can go out before the landlords, so race: take the lead with your Single 2 so you can shed your low cards next.",
+    "An opponent on 5 cards could finish on one 5-card play, so lead a different size.",
+    "An opponent is close to going out, so contest it even if it breaks a set. (look-ahead: 120 deals, wins ~42%)",
+    "You play just before the bidder: lead a single they'd have to spend a high card on, and your teammates after them can still beat.",
+    "The bidder bid 5: don't let them take the lead.",
+    "You play just before the bidder: lead something they can't easily follow.",
+    "A landlord will likely beat your teammate's play anyway: shed your spare single 5 on it for free.",
+    "You play just before the bidder: block them with a high play.",
+    "Lead your weakest set to get rid of it early.",
+    "An opponent is nearly out, so lead something they can't easily follow.",
+    "An opponent has 2 cards left and holds this trick: take it.",
+    "Maz looks closest to going out: leave their trick alone.",
+    "Your hand can go out before the landlords, so race: lead your lowest cards.",
+    "Lead a long combo to shed many cards at once.",
+    "Plays out your last cards to win.",
+    "You play just before a landlord: raise your teammate's play so they can't follow cheaply.",
+    "Your hand can go out before the landlords, so race: shed cards even on your teammate's trick.",
+    "A high play is on the table: contest it now even if it breaks a set, or they keep the lead.",
+    "Maz looks like they're racing: leave their trick alone.",
+    "Lead your single 3 while you have the lead: it can hardly ever beat anyone else's play, so leading it is the only way to get rid of it.",
+    "A teammate plays next: get rid of your low cards. They can cover it before the landlords.",
+    "Beating this would break up your hand; teammates still get a chance.",
+    "Save the joker bomb. Use it to stop someone making a move, or when the rest of your hand is strong.",
+    "Your hand can go out before the landlords, so race: take the lead so you can keep shedding.",
+    "Save your bomb for when an opponent is close to going out.",
+    "Your teammate is winning this trick, so pass.",
+    "Beats it using cards you would play anyway.",
+    "Nothing in your hand beats this.",
+  ].join('\n') + '\n';
+  const SQ = [1, 2, 3, 6, 10, 16, 27, 45, 73, 120, 194, 310, 488, 747, 1101, 1546, 2047, 2549, 2994, 3348, 3607, 3785, 3901, 3975, 4022, 4050, 4068, 4079, 4085, 4089, 4092, 4093, 4094];
+  const squash = d => { if (d > 2047) return 4095; if (d < -2047) return 0; const f = d & 127, i = (d >> 7) + 16; return (SQ[i] * (128 - f) + SQ[i + 1] * f + 64) >> 7; };
+  const ORDERS = [1, 2, 3, 4, 6, 8];
+  let STRETCH = null;
+  function Coder() {
+    if (!STRETCH) { STRETCH = new Int32Array(4096); let pi = 0; for (let x = -2047; x <= 2047; x++) { const v = squash(x); for (let i = pi; i <= v; i++) STRETCH[i] = x; pi = Math.max(pi, v + 1); } for (let i = pi; i < 4096; i++) STRETCH[i] = 2047; }
+    const N = 7, SIZE = 1 << 18, probs = new Uint16Array(SIZE).fill(32768), seenN = new Uint8Array(SIZE), hist = [];
+    const wts = new Int32Array(256 * N).fill(24000), hash = new Int32Array(N), idx = new Int32Array(N), st = new Int32Array(N);
+    let word = 0, c0 = 1, pr = 2048;
+    const contexts = () => {
+      let x = 0; // hash[0..5]: the last 1, 2, 3, 4, 6 and 8 letters; hash[6]: the word so far
+      for (let o = 1; o <= 8; o++) { x = Math.imul(x + (hist[hist.length - o] || 0) + 1, 0x2F0B4C47) ^ o; const j = ORDERS.indexOf(o); if (j >= 0) hash[j] = x; }
+      hash[6] = Math.imul(word + 7, 0x3D4D51CB);
+    };
+    const predict = () => {
+      let dot = 0;
+      for (let i = 0; i < N; i++) { const q = Math.imul(hash[i] ^ Math.imul(c0, 0x9E3779B1 | 0), 0x2545F491) + i * 0x1357; idx[i] = (q ^ (q >>> 15)) & (SIZE - 1); st[i] = STRETCH[probs[idx[i]] >> 4]; dot += (wts[c0 * N + i] >> 2) * (st[i] >> 1); }
+      pr = Math.min(4095, Math.max(1, squash(Math.max(-2047, Math.min(2047, dot >> 13)))));
+    };
+    const learn = bit => {
+      const err = ((bit << 12) - pr) * 10;
+      for (let i = 0; i < N; i++) {
+        wts[c0 * N + i] += (st[i] * err + 0x2000) >> 14;
+        const k = idx[i], n = seenN[k]; probs[k] += Math.trunc(((bit ? 65535 : 0) - probs[k]) / (n + 1.6)); if (n < 30) seenN[k]++;
+      }
+      c0 = c0 * 2 + bit;
+      if (c0 > 255) { const c = c0 & 255; hist.push(c); word = c === 32 || c === 10 ? 0 : Math.imul(word + c, 0x2F0B4C47); c0 = 1; contexts(); }
+      predict();
+    };
+    contexts(); predict();
+    for (const c of new TextEncoder().encode(WHY_PRIMER)) for (let i = 7; i >= 0; i--) learn((c >> i) & 1);
+    return { p: () => pr, learn };
+  }
+  // texts -> bytes and back. Entries are one per line, a zero byte ends the list.
+  function packWhy(list) {
+    const m = Coder(), out = []; let x1 = 0, x2 = 0xffffffff;
+    for (const c of new TextEncoder().encode(list.map(t => String(t || '').replace(/[\n\0]/g, ' ')).join('\n') + '\0')) for (let i = 7; i >= 0; i--) {
+      const bit = (c >> i) & 1, mid = x1 + Math.floor((x2 - x1) / 4096) * m.p();
+      if (bit) x2 = mid; else x1 = mid + 1;
+      m.learn(bit);
+      while (((x1 ^ x2) >>> 24) === 0) { out.push(x2 >>> 24); x1 = (x1 << 8) >>> 0; x2 = ((x2 << 8) | 255) >>> 0; }
+    }
+    out.push(((x1 >>> 24) + 1) & 255); // lands inside x1..x2 (the reader adds zero bytes)
+    return out;
+  }
+  function unpackWhy(bytes) {
+    const m = Coder(), out = []; let x1 = 0, x2 = 0xffffffff, x = 0, o = 0;
+    const next = () => (o < bytes.length ? bytes[o++] : 0);
+    for (let i = 0; i < 4; i++) x = ((x << 8) | next()) >>> 0;
+    for (;;) {
+      let c = 1;
+      while (c < 256) {
+        const mid = x1 + Math.floor((x2 - x1) / 4096) * m.p(), bit = x <= mid ? 1 : 0;
+        if (bit) x2 = mid; else x1 = mid + 1;
+        m.learn(bit); c = c * 2 + bit;
+        while (((x1 ^ x2) >>> 24) === 0) { x1 = (x1 << 8) >>> 0; x2 = ((x2 << 8) | 255) >>> 0; x = ((x << 8) | next()) >>> 0; }
+      }
+      if (c === 256) break;
+      out.push(c & 255);
+      if (out.length > 60000) throw new Error('The code is damaged.');
+    }
+    return new TextDecoder().decode(new Uint8Array(out)).split('\n');
+  }
+  const MAX_CODE = 2900; // the bug-report relay takes 3000 letters
   function toCode2(r) {
     const bits = [], w = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(Math.floor(v / 2 ** i) % 2); };
     const vint = v => { do { w(v % 16, 4); v = Math.floor(v / 16); w(v ? 1 : 0, 1); } while (v); };
     const svint = v => { w(v < 0 ? 1 : 0, 1); vint(Math.abs(v)); };
     const part = isPartial(r);
-    w(part ? 3 : 2, 4); vint(r.gameNo || 0); w(Math.floor((r.when || 0) / 60000) % 2 ** 26, 26); w(r.dir === -1 ? 0 : 1, 1); w(r.firstBidder, 3);
+    const why = r.why && r.why.some(Boolean) ? r.why.slice() : null; // versions 4 and 5 = 2 and 3 plus the bots' reasons at the end
+    w((part ? 3 : 2) + (why ? 2 : 0), 4); vint(r.gameNo || 0); w(Math.floor((r.when || 0) / 60000) % 2 ** 26, 26); w(r.dir === -1 ? 0 : 1, 1); w(r.firstBidder, 3);
     for (const n of r.names) {
       const i = NAMES.indexOf(n); w(i < 0 ? 15 : i, 4);
       if (i < 0) { const t = new TextEncoder().encode(String(n)).slice(0, 40); w(t.length, 6); t.forEach(x => w(x, 8)); }
@@ -134,6 +278,11 @@ const History = (() => {
       p.ids.slice().sort((a, b) => a - b).forEach(id => { const i = hd.indexOf(id); w(i, bitsFor(hd.length)); hd.splice(i, 1); });
     }
     const bytes = []; for (let i = 0; i < bits.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = v * 2 + (bits[i + j] || 0); bytes.push(v); }
+    if (why) {
+      let pack = packWhy(why);
+      for (let i = 0; i < why.length && (bytes.length + pack.length) * 4 / 3 > MAX_CODE; i += 10) { why.fill('', 0, i + 10); pack = packWhy(why); } // too long: drop the oldest
+      pack.forEach(x => bytes.push(x));
+    }
     const body = b64(bytes).replace(/_/g, '.');
     return PFX3 + body + sum2(body);
   }
@@ -144,8 +293,8 @@ const History = (() => {
     const rd = n => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
     const vint = () => { let v = 0, m = 1, more; do { v += rd(4) * m; m *= 16; more = bit(); } while (more); return v; };
     const svint = () => { const neg = bit(), v = vint(); return neg ? -v : v; };
-    const ver = rd(4), part = ver === 3;
-    if (ver !== 2 && !part) throw new Error('This code is from a newer version of the app.');
+    const ver = rd(4), part = ver === 3 || ver === 5;
+    if (ver < 2 || ver > 5) throw new Error('This code is from a newer version of the app.');
     const deck = Engine.buildDeck(), card = id => { if (!deck[id]) throw new Error('The code is damaged.'); return { id, p: deck[id].p, suit: deck[id].suit }; };
     const r = { gameNo: vint(), when: rd(26) * 60000, imported: true };
     r.dir = bit() ? 1 : -1; r.firstBidder = rd(3);
@@ -188,7 +337,11 @@ const History = (() => {
       for (let j = 0; j < m; j++) { const i = rd(bitsFor(hd.length)); if (i >= hd.length) throw new Error('The code is damaged.'); ids.push(hd.splice(i, 1)[0]); }
       r.plays.push({ seat, ids });
     }
-    if (nb - o >= 8) throw new Error('The code is damaged.');
+    if (ver >= 4) {
+      const why = unpackWhy(Array.from(bin.slice(Math.ceil(o / 8)), c => c.charCodeAt(0)));
+      if (why.length !== r.bids.length + 1 + r.plays.length) throw new Error('The code is damaged.');
+      r.why = why;
+    } else if (nb - o >= 8) throw new Error('The code is damaged.');
     return r;
   }
   // Trick number at replay step n (null before the first lead). A trick ends after 5 passes in a row.
@@ -208,7 +361,7 @@ const History = (() => {
     return dir < 0 ? 0 : steps.length - 1;
   }
   const toCode = r => toCode2(r);
-  return { save, list, clear, toCode, toCode1, fromCode, trickAt, trickStep, reveal, stopLabel };
+  return { save, list, clear, toCode, toCode1, fromCode, trickAt, trickStep, reveal, stopLabel, whyList };
 })();
 
 const Replay = (() => {

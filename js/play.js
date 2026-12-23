@@ -122,7 +122,7 @@ const PlayMode = (() => {
       bids: g.bids.map(b => ({ seat: b.seat, amount: b.amount })), bidder: split ? g.bidder : null, partner: split ? g.partner : null, highBid: g.highBid,
       k: g.kittyKeep ? g.kittyKeep.bidder.length : 3,
       plays: (g.played || []).map(e => ({ seat: e.seat, ids: e.combo ? e.combo.cards.map(c => c.id) : null })),
-      winner: g.winner == null ? null : g.winner, scores: Object.assign({}, g.scores || {}), autoWin: !!g.autoWin,
+      winner: g.winner == null ? null : g.winner, scores: Object.assign({}, g.scores || {}), autoWin: !!g.autoWin, why: History.whyList(g),
     };
   }
   function bugReport(rec, where, playNo, partial = false) {
@@ -262,6 +262,15 @@ const PlayMode = (() => {
   }
   // Bots' reasons: the latest one on the table (tap it for all of them in the log).
   const botStyle = s => { const b = botOf(s); return b ? ` · ${Bots.levelText(b.level).toLowerCase()} ${b.style}` : ' · (no bot by this name now: normal settings)'; };
+  // Keep a bot's reason with the game (g.why, before the move is made), for replays, game codes and bug reports. t: b bid, k middle cards, p play.
+  function keepWhy(t, text) {
+    if (!text) return;
+    const y = g.why = g.why || { b: [], k: '', p: [] };
+    if (t === 'k') y.k = text; else y[t][t === 'b' ? g.bids.length : g.played.length] = text;
+  }
+  // Online the host's bots give their reason through net.why, and the log carries it to the other phones (not shown during the game).
+  const bidReason = (s, amount) => AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount) + botStyle(s);
+  const kittyReason = k => `${AI.kittyWhy(g.hands[g.bidder], profileOf(g.bidder), k)}; ${names()[g.partner]} gets ${6 - k}`;
   function devNote(s, text, bid = false) {
     devLog.push({ seat: s, text, n: g.played.length, bid });
     showWhy(s, text);
@@ -282,15 +291,16 @@ const PlayMode = (() => {
     let m;
     m = modal([h('h2', {}, '🧠 Bots\' strategy'),
       h('div', { class: 'devlog' }, rows.length ? rows : h('p', { class: 'sub' }, 'Nothing yet this game.')),
-      h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, (rp ? 'Up to this step, newest first. Each line is what the bot did, then why the bot as it is set up now would do that (or what it would do instead). ' : 'Newest first. ') + 'Bids go by strength: 8+ is worth 3, 9.5+ is 4, 11+ is 5, 13+ is 6, 15+ is 7.'),
+      h('p', { class: 'sub', style: 'margin:8px 0 0;font-size:12px' }, (rp ? 'Up to this step, newest first. Each line is what the bot did and the reason it gave in the game. Older games didn\'t keep the reasons: there it is why the bot as it is set up now would do that (or what it would do instead). ' : 'Newest first. ') + 'Bids go by strength: 8+ is worth 3, 9.5+ is 4, 11+ is 5, 13+ is 6, 15+ is 7.'),
       h('div', { class: 'actions' }, h('button', { class: 'btn gold', onclick: () => m.close() }, 'Close'))]);
   }
   const playText = c => (c ? Engine.describe(c) : 'pass');
-  function botWhy(r) {
-    let t = `${playText(r.play)} · ${r.why || ''}`;
+  function playReason(r) {
+    let t = r.why || '';
     if (r.look && !/Looking ahead/.test(r.why || '')) t += ` (look-ahead: ${r.look.deals} deals, wins ~${Math.round(r.look.rate * 100)}%)`;
     return t;
   }
+  const botWhy = r => `${playText(r.play)} · ${playReason(r)}`;
   // Undo: the game as it was at the start of each trick, before the lead.
   const snapG = () => JSON.parse(JSON.stringify(g));
   function undoSnap() {
@@ -851,11 +861,11 @@ const PlayMode = (() => {
       const s = g.turn;
       let amount;
       if (s === 0 && myMove()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
-      else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s))); }
-      else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
+      else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => { const a = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); net.why = bidReason(s, a); return a; }); if (alive(ep)) keepWhy('b', net.why); }
+      else { await wait(delay()); if (alive(ep)) { amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); keepWhy('b', bidReason(s, amount)); } }
       if (!alive(ep)) return;
       if (s !== 0 && (!net || net.host)) {
-        devNote(s, `${amount ? 'bids ' + amount : 'passes'} · ${AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount)}${botStyle(s)}`, true);
+        devNote(s, `${amount ? 'bids ' + amount : 'passes'} · ${bidReason(s, amount)}`, true);
       }
       Game.placeBid(g, s, amount);
       bubble(s, amount ? `Bid ${amount}` : 'Pass', amount ? 'bid' : 'pass');
@@ -939,9 +949,10 @@ const PlayMode = (() => {
     else if (net) { // online: the host's bot or another player picks; everyone reads it from the log
       if (net.host && net.isBot(g.bidder)) await wait(delay() + 300);
       const order = q => q.concat([0, 1, 2, 3, 4, 5].filter(i => !q.includes(i)));
-      const idx = await net.other('kitty', g.bidder, () => randPick(AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder))),
+      const idx = await net.other('kitty', g.bidder, () => { const n = AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder)); net.why = kittyReason(n); return randPick(n); },
         q => { const kk = order(q).map(i => g.kitty[i]); return net.sendKitty([[g.bidder, kk.slice(0, q.length)], [g.partner, kk.slice(q.length)]]); });
       if (!alive(ep)) return;
+      keepWhy('k', net.why);
       k = idx.length;
       els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
@@ -952,7 +963,8 @@ const PlayMode = (() => {
     else {
       await wait(delay() + 300);
       k = AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder));
-      devNote(g.bidder, `${AI.kittyWhy(g.hands[g.bidder], profileOf(g.bidder), k)}; ${nm[g.partner]} gets ${6 - k}`, true);
+      keepWhy('k', kittyReason(k));
+      devNote(g.bidder, kittyReason(k), true);
       const idx = randPick(k); // a bot takes k cards from random spots
       els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
@@ -1102,8 +1114,9 @@ const PlayMode = (() => {
       else if (net) { // online: someone else's move, from the host (bots, checked moves) or the log
         if (net.host && net.isBot(s)) await wait(delay());
         if (!alive(ep)) return;
-        const v = await net.other('play', s, () => { const r = AI.choosePlay(ctxFor(s)); return r.play ? r.play.cards.map(c => c.id) : null; });
+        const v = await net.other('play', s, () => { const r = AI.choosePlay(ctxFor(s)); net.why = playReason(r); return r.play ? r.play.cards.map(c => c.id) : null; });
         if (!alive(ep)) return;
+        keepWhy('p', net.why);
         let cards = null;
         if (v && v.length) {
           const hm = new Map(g.hands[s].map(c => [c.id, c]));
@@ -1120,6 +1133,7 @@ const PlayMode = (() => {
         await wait(delay());
         if (!alive(ep)) return;
         const r = AI.choosePlay(ctxFor(s));
+        keepWhy('p', playReason(r));
         devNote(s, botWhy(r));
         const cards = r.play ? r.play.cards : null;
         res = Game.play(g, s, cards);
@@ -1208,17 +1222,19 @@ const PlayMode = (() => {
       const hintBtn = h('button', { class: 'btn' }, 'Hint');
       hintCycle = { list: [], i: 0 };
       playBtn.onclick = async () => {
-        const cs = selectedCards();
+        const cs = selectedCards(), at = g.played.length;
         const r = Game.play(g, seat, cs);
         if (!r.ok) { toast(r.err); return; }
+        if (seat !== 0) (g.why = g.why || { b: [], k: '', p: [] }).p[at] = 'played by you 🎮';
         setControls([]); sel = new Set();
         if (seat !== 0) devNote(seat, `${playText(r.combo)} · played by you 🎮`);
         await animatePlay(seat, r.combo);
         res(r);
       };
       passBtn.onclick = () => {
-        const r = Game.play(g, seat, null);
+        const at = g.played.length, r = Game.play(g, seat, null);
         if (!r.ok) { toast(r.err); return; }
+        if (seat !== 0) (g.why = g.why || { b: [], k: '', p: [] }).p[at] = 'played by you 🎮';
         setControls([]); sel = new Set(); renderHand(); bubble(seat, 'Pass', 'pass');
         if (seat !== 0) devNote(seat, 'pass · played by you 🎮');
         res(r);

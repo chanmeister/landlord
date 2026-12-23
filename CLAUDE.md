@@ -579,6 +579,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   reported play ("Partial game: it stops at the reported play", no win/lose sound); 🧠 says the hand is unknown; 🎮 refuses; tools/rp.js
   prints `bot=?`. `liveRec` leaves bidder/partner null until the middle cards are shared, so a report from the bidding or kitty step stops after
   the bids. Still sent whole, with real cards, if the game ends normally (v3.54). mptest 52; 1970 simulated partial codes round-trip.
+- v3.56 (Vincent: "store the bots' choices in the game code"): each bot's reason for its bid, middle cards and play is kept as given in the game (look-ahead
+  included): play.js `keepWhy` -> `g.why` {b, k, p}; `History.whyList(g)` -> `rec.why` (one text per bid, then the middle cards, then per play; '' = none, e.g. people).
+  Online the host's `net.why` goes into the log entry as `w` (no rules change), so guests, watchers and partial games have them; guests don't see them during the game.
+  Codes with reasons use version nibble 4 (full) / 5 (partial): the reasons follow the game bits, packed by a small integer context-mixing coder primed with
+  `WHY_PRIMER` (history.js). NEVER change WHY_PRIMER or `Coder` (old codes stop decoding; `tools/why-golden.json` in bottest guards it): add a new version instead.
+  Code length ~185 -> ~640 letters (max seen 966); above 2900 the oldest reasons are dropped (relay limit 3000). 🧠 in replays shows the kept reason, plus
+  "now it would play X" when today's bot differs; games without reasons recompute as before. tools/rp.js prints "in the game: ..." lines. mptest 52 checks every bot move.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

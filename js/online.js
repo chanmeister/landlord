@@ -606,7 +606,8 @@ const Online = (() => {
   }
 
   /* ---------- The game log (what play.js calls) ---------- */
-  function pushLog(t, s, val) { const e = { t, s: ab(s), g: gm.no }; if (val != null) e.v = val; Net.set(T + '/log/' + n, e); n++; }
+  // w: a bot's reason (play.js keeps it for replays and bug reports)
+  function pushLog(t, s, val, why) { const e = { t, s: ab(s), g: gm.no }; if (val != null) e.v = val; if (why) e.w = why; Net.set(T + '/log/' + n, e); n++; }
   // Wait for log entry n (clients).
   async function nextLog() { const i = n; const e = await until(() => log[i] && log[i].g === gm.no ? log[i] : undefined); n++; return e; }
   const api = {
@@ -641,7 +642,8 @@ const Online = (() => {
     // before(val) runs on the host before the move is logged (used to send the middle cards privately).
     async other(t, s, botFn, before) {
       let val;
-      if (api.catching()) { const e = log[n]; n++; return e.v == null ? null : e.v; } // already played (catching up)
+      api.why = '';
+      if (api.catching()) { const e = log[n]; n++; api.why = e.w || ''; return e.v == null ? null : e.v; } // already played (catching up)
       if (isHost) {
         if (gm.kinds[ab(s)] === 'bot') val = botFn();
         else {
@@ -652,10 +654,11 @@ const Online = (() => {
           val = x.bot ? botFn() : x.v == null ? null : x.v;
         }
         if (before) await before(val);
-        pushLog(t, s, val);
+        pushLog(t, s, val, api.why);
         return val;
       }
       const e = await nextLog();
+      api.why = e.w || '';
       return e.v == null ? null : e.v;
     },
     // Host: give the bidder and partner the middle cards they get (only they can read them).
