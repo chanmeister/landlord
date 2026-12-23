@@ -44,6 +44,7 @@ function PlayReplay(T) {
     if (st.t === 'bid') { Game.placeBid(g, st.seat, st.amount); return null; }
     if (st.t === 'kitty') { Game.applyKitty(g, rp.rec.k); return null; }
     if (st.t === 'play') {
+      if (st.ids && rp.rec.partial) g.hands[st.seat] = History.reveal(g.hands[st.seat], st.ids);
       const cards = st.ids ? g.hands[st.seat].filter(c => st.ids.includes(c.id)) : null;
       const res = Game.play(g, st.seat, cards);
       if (res.event === 'trickWon') { g.lastAction = {}; rp.trickTo = res.seat; }
@@ -70,7 +71,7 @@ function PlayReplay(T) {
   }
   function endLabel() {
     const nm = names(), r = rp.rec, lWin = r.winner === r.bidder || r.winner === r.partner;
-    if (r.winner == null && !r.autoWin) return '🐞 The game stopped here (bug report)';
+    if (r.winner == null && !r.autoWin) return History.stopLabel(r);
     return r.autoWin ? `Everyone passed · ${nm[r.bidder]} & ${nm[r.partner]} win automatically at 2`
       : `${lWin ? '👑 Landlords win' : '🌾 Farmers win'} · ${nm[r.winner]} went out first`;
   }
@@ -87,6 +88,10 @@ function PlayReplay(T) {
     const nt = rp.notes[i]; showWhy(nt ? nt.seat : null, nt ? nt.text : '');
   }
   function rpNote(st, look) {
+    if (rp.rec.partial && (st.t === 'bid' || st.t === 'play' || st.t === 'kitty')) { // the bot's hand is unknown: no reasons to work out
+      const s = st.t === 'kitty' ? rp.rec.bidder : st.seat;
+      return s ? { seat: s, bid: st.t !== 'play', text: 'Partial game: this hand is unknown, so the bot\'s reasons can\'t be shown' } : null;
+    }
     if (st.t === 'bid' && st.seat !== 0 && g.phase === 'bidding') {
       const now = AI.bid(g.hands[st.seat], g.highBid, () => 1, profileOf(st.seat));
       return { seat: st.seat, bid: true, text: `${st.amount ? 'bid ' + st.amount : 'passed'} · ${now === st.amount || (!now && !st.amount) ? '' : `now it would ${now ? 'bid ' + now : 'pass'} · `}${AI.bidWhy(g.hands[st.seat], g.highBid, profileOf(st.seat), now)}${botStyle(st.seat)}` };
@@ -242,6 +247,7 @@ function PlayReplay(T) {
       $('#centerLabel').textContent = endLabel();
       $('#turnArrow').classList.remove('show');
       const r = rp.rec, meWon = (r.scores[0] || 0) > 0;
+      if (r.winner == null && !r.autoWin) return true; // a bug report's game stops here: nobody won or lost
       if (meWon) { confetti(); Sfx.win(); } else Sfx.lose();
       return true;
     }

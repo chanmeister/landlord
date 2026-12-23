@@ -572,6 +572,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   the real cards of the whole game (the header's play number = where they were). Leaving, a called-off game or closing the app sends the guessed
   version (`releaseHeld`: 5 s after `stop()`, 3 s after load) with "their unplayed cards are guesses" in the note: don't trust bot reasons
   about unplayed cards in those. 📤 Share gives the guessed code at once. mptest 52; 1872 simulated guest views all loaded and replayed.
+- v3.55 (Vincent: "don't guess"): replaces v3.54's `fillUnseen`. A report from someone who can't see the other hands is now a PARTIAL game:
+  history.js codes stay `LL3-` (the relay checks that) but the version nibble is 3: per hand a known flag + 17 card ids or nothing, middle cards
+  with 127 = unseen, plays with their real card ids. `fromCode` gives `rec.partial` and placeholders `{id: 1000+, p: 0, ph: true}` (ui.js `cardEl`
+  draws `ph` face down, mini hands "?"); `History.reveal(hand, ids)` turns cards over as they are played. Both replays end right after the
+  reported play ("Partial game: it stops at the reported play", no win/lose sound); 🧠 says the hand is unknown; 🎮 refuses; tools/rp.js
+  prints `bot=?`. `liveRec` leaves bidder/partner null until the middle cards are shared, so a report from the bidding or kitty step stops after
+  the bids. Still sent whole, with real cards, if the game ends normally (v3.54). mptest 52; 1970 simulated partial codes round-trip.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

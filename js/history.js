@@ -83,6 +83,17 @@ const History = (() => {
   const PFX3 = 'LL3-', B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-.';
   // FNV-1a checksum of the code text as 2 letters/digits (3844 values), so a code never ends in '.' (looks like a full stop).
   const sum2 = s => { let x = 0x811c9dc5; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 0x01000193) >>> 0; } x %= 3844; return B64[Math.floor(x / 62)] + B64[x % 62]; };
+  // Partial games (v3.55): a bug report from an online game by someone who can't see the other hands. Unseen cards are
+  // placeholders {id: 1000+, ph: true}, never guesses; rec.partial is set. Plays carry their real cards.
+  const NC = 108, seen = c => c.id < NC, UNSEEN = 127;
+  const isPartial = r => !r.hands.flat().concat(r.kitty).every(seen);
+  // The cards with these ids are about to be played from this hand: turn over as many unseen cards as needed.
+  function reveal(hand, ids) {
+    const have = new Set(hand.map(c => c.id)), deck = Engine.buildDeck(), add = ids.filter(id => !have.has(id)).map(id => ({ ...deck[id] }));
+    let n = add.length;
+    return Engine.sortCards(hand.filter(c => !(c.ph && n > 0 && n--)).concat(add));
+  }
+  const stopLabel = r => (r.partial ? '🐞 Partial game: it stops at the reported play' : '🐞 The game stopped here (bug report)');
   const bitsFor = n => (n <= 1 ? 0 : Math.ceil(Math.log2(n)));
   const b64 = bytes => { let s = ''; bytes.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   function nextSeat(prev, dir, hands) { for (let i = 1; i <= 6; i++) { const s = ((prev + dir * i) % 6 + 6) % 6; if (hands[s].length) return s; } return prev; }
@@ -90,15 +101,21 @@ const History = (() => {
     const bits = [], w = (v, n) => { for (let i = n - 1; i >= 0; i--) bits.push(Math.floor(v / 2 ** i) % 2); };
     const vint = v => { do { w(v % 16, 4); v = Math.floor(v / 16); w(v ? 1 : 0, 1); } while (v); };
     const svint = v => { w(v < 0 ? 1 : 0, 1); vint(Math.abs(v)); };
-    w(2, 4); vint(r.gameNo || 0); w(Math.floor((r.when || 0) / 60000) % 2 ** 26, 26); w(r.dir === -1 ? 0 : 1, 1); w(r.firstBidder, 3);
+    const part = isPartial(r);
+    w(part ? 3 : 2, 4); vint(r.gameNo || 0); w(Math.floor((r.when || 0) / 60000) % 2 ** 26, 26); w(r.dir === -1 ? 0 : 1, 1); w(r.firstBidder, 3);
     for (const n of r.names) {
       const i = NAMES.indexOf(n); w(i < 0 ? 15 : i, 4);
       if (i < 0) { const t = new TextEncoder().encode(String(n)).slice(0, 40); w(t.length, 6); t.forEach(x => w(x, 8)); }
     }
+    if (part) { // version 3: each hand is known (17 card ids) or not, then the 6 middle cards (127 = unseen)
+      r.hands.forEach(hd => { const ok = hd.every(seen); w(ok ? 1 : 0, 1); if (ok) hd.forEach(c => w(c.id, 7)); });
+      r.kitty.forEach(c => w(seen(c) ? c.id : UNSEEN, 7));
+    } else {
     const own = new Array(108).fill(6); r.hands.forEach((hd, s) => hd.forEach(c => { own[c.id] = s; }));
     let big = 0n; for (let id = 107; id >= 0; id--) big = big * 7n + BigInt(own[id]);
     for (let i = 303; i >= 0; i--) bits.push(Number((big >> BigInt(i)) & 1n));
     const left = r.kitty.map(c => c.id).sort((a, b) => a - b); r.kitty.forEach(c => { const i = left.indexOf(c.id); w(i, bitsFor(left.length)); left.splice(i, 1); });
+    }
     w(r.bids.length, 6); r.bids.forEach(x => { w(x.seat, 3); w(x.amount || 0, 3); });
     const nul = v => w(v == null ? 7 : v, 3);
     nul(r.bidder); nul(r.partner); w(r.highBid || 0, 3); w(r.k == null ? 3 : r.k, 3); nul(r.winner); w(r.autoWin ? 1 : 0, 1);
@@ -112,6 +129,7 @@ const History = (() => {
       if (p.seat === exp) w(1, 1); else { w(0, 1); w(p.seat, 3); }
       prev = p.seat;
       if (!p.ids) { w(1, 1); continue; }
+      if (part) { w(0, 1); w(p.ids.length - 1, 5); p.ids.forEach(id => w(id, 7)); hands[p.seat].splice(0, p.ids.length); continue; }
       const hd = hands[p.seat]; w(0, 1); w(p.ids.length - 1, bitsFor(hd.length));
       p.ids.slice().sort((a, b) => a - b).forEach(id => { const i = hd.indexOf(id); w(i, bitsFor(hd.length)); hd.splice(i, 1); });
     }
@@ -126,17 +144,28 @@ const History = (() => {
     const rd = n => { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bit(); return v; };
     const vint = () => { let v = 0, m = 1, more; do { v += rd(4) * m; m *= 16; more = bit(); } while (more); return v; };
     const svint = () => { const neg = bit(), v = vint(); return neg ? -v : v; };
-    if (rd(4) !== 2) throw new Error('This code is from a newer version of the app.');
+    const ver = rd(4), part = ver === 3;
+    if (ver !== 2 && !part) throw new Error('This code is from a newer version of the app.');
     const deck = Engine.buildDeck(), card = id => { if (!deck[id]) throw new Error('The code is damaged.'); return { id, p: deck[id].p, suit: deck[id].suit }; };
     const r = { gameNo: vint(), when: rd(26) * 60000, imported: true };
     r.dir = bit() ? 1 : -1; r.firstBidder = rd(3);
     r.names = []; for (let s = 0; s < 6; s++) { const i = rd(4); if (i < 15) { if (!NAMES[i]) throw new Error('The code is damaged.'); r.names.push(NAMES[i]); continue; } const n = rd(6), a = new Uint8Array(n); for (let k = 0; k < n; k++) a[k] = rd(8); r.names.push(new TextDecoder().decode(a)); }
+    let hands = [[], [], [], [], [], []];
+    if (part) {
+      let nx = 1000; const ph = () => ({ id: nx++, p: 0, ph: true }), used = new Set();
+      const known = id => { if (used.has(id)) throw new Error('The code is damaged.'); used.add(id); return card(id); };
+      r.partial = true;
+      r.hands = hands.map(() => { const ok = bit(), hd = []; for (let k = 0; k < 17; k++) hd.push(ok ? known(rd(7)) : ph()); return Engine.sortCards(hd); });
+      r.kitty = []; for (let k = 0; k < 6; k++) { const id = rd(7); r.kitty.push(id === UNSEEN ? ph() : known(id)); }
+      hands = r.hands.map(hd => hd.map(c => c.id));
+    } else {
     let big = 0n; for (let i = 0; i < 304; i++) big = (big << 1n) | BigInt(bit());
-    const hands = [[], [], [], [], [], []], mid = [];
+    const mid = [];
     for (let id = 0; id < 108; id++) { const s = Number(big % 7n); big /= 7n; (s === 6 ? mid : hands[s]).push(id); }
     if (big !== 0n || mid.length !== 6 || hands.some(h => h.length !== 17)) throw new Error('The code is damaged: the cards don\'t add up to two decks.');
     r.kitty = []; while (mid.length) { const i = rd(bitsFor(mid.length)); if (i >= mid.length) throw new Error('The code is damaged.'); r.kitty.push(card(mid.splice(i, 1)[0])); }
     r.hands = hands.map(hd => Engine.sortCards(hd.map(card)));
+    }
     { const n = rd(6); r.bids = []; for (let k = 0; k < n; k++) { const seat = rd(3); r.bids.push({ seat, amount: rd(3) }); } }
     const nul = () => { const v = rd(3); return v === 7 ? null : v; };
     r.bidder = nul(); r.partner = nul(); r.highBid = rd(3); r.k = rd(3); r.winner = nul(); r.autoWin = !!bit();
@@ -149,6 +178,12 @@ const History = (() => {
       const seat = bit() ? (prev == null ? r.bidder : nextSeat(prev, r.dir, hands)) : rd(3); prev = seat;
       if (seat > 5) throw new Error('The code is damaged.');
       if (bit()) { r.plays.push({ seat, ids: null }); continue; }
+      if (part) {
+        const m = rd(5) + 1, ids = [];
+        for (let j = 0; j < m; j++) ids.push(card(rd(7)).id);
+        if (m > hands[seat].length) throw new Error('The code is damaged.');
+        hands[seat].splice(0, m); r.plays.push({ seat, ids }); continue;
+      }
       const hd = hands[seat], m = rd(bitsFor(hd.length)) + 1, ids = [];
       for (let j = 0; j < m; j++) { const i = rd(bitsFor(hd.length)); if (i >= hd.length) throw new Error('The code is damaged.'); ids.push(hd.splice(i, 1)[0]); }
       r.plays.push({ seat, ids });
@@ -173,7 +208,7 @@ const History = (() => {
     return dir < 0 ? 0 : steps.length - 1;
   }
   const toCode = r => toCode2(r);
-  return { save, list, clear, toCode, toCode1, fromCode, trickAt, trickStep };
+  return { save, list, clear, toCode, toCode1, fromCode, trickAt, trickStep, reveal, stopLabel };
 })();
 
 const Replay = (() => {
@@ -207,6 +242,7 @@ const Replay = (() => {
       if (s.t === 'play') {
         if (s.ids) {
           const ids = new Set(s.ids);
+          if (rec.partial) { hands[s.seat] = History.reveal(hands[s.seat], s.ids); hands[s.seat].forEach(c => byId.set(c.id, c)); }
           hands[s.seat] = hands[s.seat].filter(c => !ids.has(c.id));
           st.combo = Engine.classify(s.ids.map(id => byId.get(id)));
           st.comboSeat = s.seat; st.trick = st.combo; st.lastSeat = s.seat; st.passes = 0;
@@ -222,7 +258,7 @@ const Replay = (() => {
           if (st.passes >= 5) { st.label = `${rec.names[s.seat]} passes · ${rec.names[st.lastSeat]} takes the trick`; st.trick = null; st.passes = 0; st.newTrick = true; }
         }
       }
-      if (s.t === 'end') st.label = rec.winner == null && !rec.autoWin ? '🐞 The game stopped here (bug report)' : rec.autoWin ? `Everyone passed · ${rec.names[rec.bidder]} & ${rec.names[rec.partner]} win automatically at 2`
+      if (s.t === 'end') st.label = rec.winner == null && !rec.autoWin ? History.stopLabel(rec) : rec.autoWin ? `Everyone passed · ${rec.names[rec.bidder]} & ${rec.names[rec.partner]} win automatically at 2`
         : `${rec.names[rec.winner]} is out · ${teamOf(rec.winner) === 'L' ? 'Landlords' : 'Farmers'} win`;
     }
     st.active = steps[n].seat;
@@ -362,6 +398,7 @@ const Replay = (() => {
 
   // Developer options → play this game's starting cards live against the current bots.
   function dealModal(r, before) {
+    if (r.partial) { UI.toast('This is a partial game: the other hands are unknown, so it can\'t be played again', 3200); return; }
     let m;
     const go = keep => { m.close(); if (before) before(); PlayMode.playDeal(r, keep); };
     m = UI.modal([h('h2', {}, `🎮 Play game ${r.gameNo}'s deal`),
@@ -401,6 +438,7 @@ const Replay = (() => {
       let r;
       try { r = History.fromCode(box.value); } catch (e) { err.textContent = e.message; return; }
       m.close(); show(r, { from: 'home' });
+      if (r.partial) UI.toast('Partial game from a bug report: the sender couldn\'t see the face-down cards', 3500);
     };
     const paste = async () => { try { box.value = await navigator.clipboard.readText(); err.textContent = ''; } catch (e) { box.focus(); UI.toast('Long-press the box and choose Paste'); } };
     m = UI.modal([h('h2', {}, 'Load a game code'), box, err,

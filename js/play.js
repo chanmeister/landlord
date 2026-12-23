@@ -71,8 +71,8 @@ const PlayMode = (() => {
   }
   // Online, only the host's phone knows every hand. Another player's (or a watcher's) mid-game report is kept in Store.bugWait
   // and sent when the game ends, with the real cards. If they leave, the game is called off or the app closes, it goes as it was:
-  // with the unseen cards guessed (fillUnseen) and a line in the note that says so.
-  const GUESSED = 'Sent from an online game without seeing the other hands: their unplayed cards are guesses.';
+  // a partial game up to the reported play, with the unseen cards left unknown (history.js) and a line in the note that says so.
+  const PARTIAL = 'Partial game: sent during an online game, up to the reported play. The other hands are unknown.';
   async function sendHeld(q) {
     const res = [];
     for (const r of q) res.push(await sendBug(r));
@@ -95,7 +95,7 @@ const PlayMode = (() => {
     const q = Store.get('bugWait', []);
     if (!q.length) return;
     Store.set('bugWait', []);
-    sendHeld(q.map(w => ({ code: w.code, note: [w.note, GUESSED].filter(Boolean).join('\n'), ver: w.ver, game: w.game, play: w.play })));
+    sendHeld(q.map(w => ({ code: w.code, note: [w.note, PARTIAL].filter(Boolean).join('\n'), ver: w.ver, game: w.game, play: w.play })));
   }
   window.addEventListener('load', () => setTimeout(() => { flushBugs(); releaseHeld(); }, 3000));
   window.addEventListener('online', flushBugs);
@@ -109,53 +109,29 @@ const PlayMode = (() => {
       return bugReport(rp.rec, `Replay step ${rp.i} of ${rp.steps.length - 1}` + (tk ? `, trick ${tk}` : ''), rp.i);
     }
     if (!g || !g.initialHands) { UI.toast('Start a game first'); return; }
-    const rec = liveRec(), guessed = fillUnseen(rec);
-    bugReport(rec, '', rec.plays.length, guessed);
+    const rec = liveRec();
+    bugReport(rec, '', rec.plays.length, unseen());
   }
   // The live game so far, in the shape History.save writes.
   function liveRec() {
+    const split = !!g.kittyKeep || !!g.autoWin; // before the middle cards are shared out, the replay stops after the bids
     const strip = c => ({ id: c.id, p: c.p, suit: c.suit });
     return {
       gameNo, when: Date.now(), names: names().slice(), dir: g.dir, firstBidder: g.firstBidder,
       hands: g.initialHands.map(x => x.map(strip)), kitty: g.kitty.map(strip),
-      bids: g.bids.map(b => ({ seat: b.seat, amount: b.amount })), bidder: g.bidder, partner: g.partner, highBid: g.highBid,
+      bids: g.bids.map(b => ({ seat: b.seat, amount: b.amount })), bidder: split ? g.bidder : null, partner: split ? g.partner : null, highBid: g.highBid,
       k: g.kittyKeep ? g.kittyKeep.bidder.length : 3,
       plays: (g.played || []).map(e => ({ seat: e.seat, ids: e.combo ? e.combo.cards.map(c => c.id) : null })),
       winner: g.winner == null ? null : g.winner, scores: Object.assign({}, g.scores || {}), autoWin: !!g.autoWin,
     };
   }
-  // Online, cards this phone hasn't seen are placeholders (ids 1000+), and a code needs all 108 real ones. Keep every card we
-  // know where it belongs (my hand, my middle cards, everything played) and deal the unseen ones at random into the gaps.
-  // Returns true if any card had to be guessed.
-  function fillUnseen(rec) {
-    const deck = Engine.buildDeck(), real = c => c.id < deck.length;
-    if (rec.hands.flat().concat(rec.kitty).every(real)) return false;
-    const hands = rec.hands.map(hd => hd.filter(real)), kitty = rec.kitty.map(c => (real(c) ? c : null));
-    const used = new Set(hands.flat().concat(kitty.filter(Boolean)).map(c => c.id));
-    for (let s = 0; s < 6; s++) {
-      const known = g.hands[s].concat(...(g.played || []).filter(e => e.seat === s && e.combo).map(e => e.combo.cards)).filter(real);
-      for (const c of known) {
-        if (used.has(c.id)) continue;
-        used.add(c.id);
-        if (hands[s].length < 17) { hands[s].push(c); continue; }
-        // more than the 17 dealt: this one came from the middle (the bidder's are the first k)
-        const i = kitty.findIndex((x, j) => !x && (s === rec.bidder ? j < rec.k : j >= rec.k));
-        if (i >= 0) kitty[i] = c; else used.delete(c.id);
-      }
-    }
-    const rest = Engine.shuffle(deck.filter(c => !used.has(c.id)));
-    const strip = c => ({ id: c.id, p: c.p, suit: c.suit });
-    rec.hands = hands.map(hd => { while (hd.length < 17) hd.push(rest.pop()); return Engine.sortCards(hd.map(strip)); });
-    rec.kitty = kitty.map(c => strip(c || rest.pop()));
-    return true;
-  }
-  function bugReport(rec, where, playNo, guessed = false) {
+  function bugReport(rec, where, playNo, partial = false) {
     const gameNo = rec.gameNo != null ? rec.gameNo : 0;
     let code; try { code = History.toCode(rec); } catch (e) { UI.toast('Could not make a code for this game'); return; }
     const note = h('textarea', { class: 'codebox', rows: 3, placeholder: 'What went wrong? (optional)' });
     const noteText = () => [where, note.value.trim()].filter(Boolean).join('\n');
     const text = () => `Landlord bug report (v${APP_VERSION}, game ${gameNo}, play ${playNo})\n` +
-      (noteText() ? noteText() + '\n' : '') + (guessed ? GUESSED + '\n' : '') + code;
+      (noteText() ? noteText() + '\n' : '') + (partial ? PARTIAL + '\n' : '') + code;
     const copy = async () => {
       let ok = false;
       try { await navigator.clipboard.writeText(text()); ok = true; } catch (e) {}
@@ -169,8 +145,8 @@ const PlayMode = (() => {
       const b = ev.currentTarget; if (b.disabled) return;
       b.disabled = true;
       const nt = noteText();
-      if (nt.length > 1000 - (guessed ? GUESSED.length + 1 : 0)) { toast('Note too long: ' + (guessed ? 900 : 1000) + ' characters max'); b.disabled = false; return; }
-      if (guessed) {
+      if (nt.length > 1000 - (partial ? PARTIAL.length + 1 : 0)) { toast('Note too long: ' + (partial ? 900 : 1000) + ' characters max'); b.disabled = false; return; }
+      if (partial) {
         const w = { code, note: nt, ver: APP_VERSION, game: gameNo, play: playNo, mine: g.initialHands[0].map(c => c.id).filter(id => id < 108) };
         Store.set('bugWait', Store.get('bugWait', []).concat(w).slice(-20));
         toast('Saved: it goes to Vincent when this game ends', 3000);
@@ -187,7 +163,7 @@ const PlayMode = (() => {
     let m;
     m = UI.modal([h('h2', {}, '🐞 Report a bug'),
       h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'This sends the game so far as a code, so the bots\' choices can be replayed. Add a note about what looked wrong.'),
-      guessed ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'You can\'t see the other hands in an online game, so 🐙 Send waits until this game ends and then sends everyone\'s real cards. 📤 Share works now, with the unseen cards guessed.') : null,
+      partial ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'You can\'t see the other hands in an online game, so 🐙 Send waits until this game ends and then sends the whole game. 📤 Share works now, with the game so far (partial: the other hands stay unknown).') : null,
       h('p', { class: 'sub', style: 'margin:0 0 8px;color:#e8b04a' }, '⚠ Reports and notes are public. Don\'t include any private information.'),
       note,
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
@@ -373,7 +349,7 @@ const PlayMode = (() => {
       const cs = Engine.sortCards(g.hands[s]);
       const per = Math.max(6, Math.ceil(cs.length / 2)); // two rows at most
       for (let r = 0; r < cs.length; r += per) m.append(h('div', { class: 'mrow' }, cs.slice(r, r + per).map(c =>
-        h('span', { class: 'mc' + (c.suit === '♥' || c.suit === '♦' || c.p === 17 ? ' red' : '') + (c.p >= 16 ? ' jk' : '') }, Engine.LABEL[c.p]))));
+        h('span', { class: 'mc' + (c.suit === '♥' || c.suit === '♦' || c.p === 17 ? ' red' : '') + (c.p >= 16 ? ' jk' : '') }, c.ph ? '?' : Engine.LABEL[c.p]))));
     }
   }
 
@@ -787,7 +763,7 @@ const PlayMode = (() => {
       g.initialHands = g.hands.map(hd => hd.slice());
       g.kitty = r.kitty.map(c => ({ ...c })); g.dealOrder = null;
       g.practice = { from: r.gameNo, keepBids: dl.keepBids, rec: r };
-      if (dl.keepBids) { g.scriptBids = r.bids.map(b => ({ ...b })); g.scriptK = r.k; }
+      if (dl.keepBids) { g.scriptBids = r.bids.map(b => ({ ...b })); if (r.bidder != null) g.scriptK = r.k; }
     }
     sel = new Set(); custom = []; pending = new Set();
     shown = 0; undoStack = []; devLog = []; liveDealt = false; lastScore = null;

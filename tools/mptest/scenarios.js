@@ -927,7 +927,7 @@ module.exports = [
     await t.gameEnds(ps); await t.logOk();
   }],
   // ---- v3.54 (Vincent): a mid-game bug report from a phone that isn't the host's made a code that wouldn't load ----
-  ['🐞 mid-game from a player and a watcher: the code loads, and it is sent with the real cards at the end (guessed ones if they leave)', async t => {
+  ['🐞 mid-game from a player and a watcher: the code loads, and it is sent with the real cards at the end (a partial game if they leave)', async t => {
     const ps = await table(t, ['Ann', 'Ben']); const [a, b] = ps;
     const w = await t.phone('Cat').open();
     const posts = {};
@@ -948,8 +948,8 @@ module.exports = [
       g.hands = r.hands.map(h => h.slice()); g.initialHands = g.hands.map(h => h.slice()); g.kitty = r.kitty;
       r.bids.forEach(x => Game.placeBid(g, x.seat, x.amount));
       if (r.plays.length) Game.applyKitty(g, r.k);
-      let bad = 0; for (const x of r.plays) { const cs = x.ids ? x.ids.map(id => g.hands[x.seat].find(c => c.id === id)) : null; if ((cs && cs.some(c => !c)) || !Game.play(g, x.seat, cs).ok) bad++; }
-      return { bad, plays: r.plays.length, lens: r.hands.map(h => h.length).join(), me: r.hands[0].map(c => c.id).sort((x, y) => x - y).join(), all: r.hands.map(h => h.map(c => c.id).sort((x, y) => x - y).join()).sort().join('|') };
+      let bad = 0; for (const x of r.plays) { if (r.partial && x.ids) g.hands[x.seat] = History.reveal(g.hands[x.seat], x.ids); const cs = x.ids ? x.ids.map(id => g.hands[x.seat].find(c => c.id === id)) : null; if ((cs && cs.some(c => !c)) || !Game.play(g, x.seat, cs).ok) bad++; }
+      return { bad, partial: !!r.partial, unseen: r.hands.map(h => h.filter(c => c.ph).length).join(), counts: g.hands.map(h => h.length).join(), last: JSON.stringify(r.plays[r.plays.length - 1]), plays: r.plays.length, lens: r.hands.map(h => h.length).join(), me: r.hands[0].map(c => c.id).sort((x, y) => x - y).join(), all: r.hands.map(h => h.map(c => c.id).sort((x, y) => x - y).join()).sort().join('|') };
     }, code);
     const deal = async () => (await db.get('secret')).hands.map(h => h.slice().sort((x, y) => x - y).join()).sort().join('|');
     const priv = async p => (await db.get('priv/' + await seatOf(p))).hand.slice().sort((x, y) => x - y).join();
@@ -967,17 +967,17 @@ module.exports = [
       const q = await held(p);
       t.ok(q.length === 1 && posts[p.name].length === 0, p.name + "'s report waits for the end of the game");
       const c = await check(p, q[0].code);
-      t.ok(!c.bad && c.plays > 0 && c.lens === '17,17,17,17,17,17', p.name + "'s own code loads and plays through: " + JSON.stringify(c));
+      t.ok(!c.bad && c.plays > 0 && c.partial && c.unseen === (p === b ? '0,17,17,17,17,17' : '17,17,17,17,17,17'), p.name + "'s own code loads as a partial game, unseen cards unknown: " + JSON.stringify(c));
       if (p === b) t.ok(c.me === mine, "Ben's own hand is his real one");
     }
     await t.gameEnds([...ps, w]);
     for (const p of [b, w]) {
       await t.waitFor(() => posts[p.name].length === 1, 8000, p.name + "'s report is sent at the end");
       const x = posts[p.name][0], c = await check(p, x.code);
-      t.ok(c.all === real && !c.bad && x.note === 'from ' + p.name && x.play < c.plays, p.name + "'s sent report has the real cards: " + JSON.stringify([c, x.note, x.play]));
+      t.ok(c.all === real && !c.partial && !c.bad && x.note === 'from ' + p.name && x.play < c.plays, p.name + "'s sent report has the real cards: " + JSON.stringify([c, x.note, x.play]));
       t.ok((await held(p)).length === 0, 'nothing left waiting');
     }
-    // game 2: Ben reports and leaves, Cat reports and closes the app; both still arrive, with guessed cards
+    // game 2: Ben reports and leaves, Cat reports and closes the app; both still arrive, as partial games
     await a.clickText('.modal button', /^Next game$/);
     await t.waitFor(async () => (await meta()).gameNo === 2 && (await log()).filter(e => e.g === 2).length >= 20, 60000, 'game 2 is under way');
     await sleep(500);
@@ -987,8 +987,28 @@ module.exports = [
     for (const p of [b, w]) {
       await t.waitFor(() => posts[p.name].length === 2, 15000, p.name + "'s second report is sent");
       const x = posts[p.name][1], c = await check(p, x.code);
-      t.ok(!c.bad && /are guesses/.test(x.note), p.name + ' sent guessed cards and says so: ' + JSON.stringify([c, x.note]));
+      t.ok(!c.bad && c.partial && c.plays === x.play && /^.*\nPartial game/.test(x.note), p.name + ' sent a partial game up to that play and says so: ' + JSON.stringify([c, x.note]));
       if (p === b) t.ok(c.me === mine2, "Ben's own hand is real");
+      // both replay views: face-down cards for the unseen hands, ending right after the reported play
+      const v = await p.ev(async code => {
+        const r = History.fromCode(code), out = {}, nap = ms => new Promise(f => setTimeout(f, ms));
+        document.querySelectorAll('.modal-bg').forEach(e => e.remove());
+        PlayMode.replay(r, { from: 'home' }); await nap(100);
+        const click = l => document.querySelector(`#play [aria-label="${l}"]`).click();
+        click('End'); await nap(200);
+        out.end = document.querySelector('#centerLabel').textContent; out.mini = [...document.querySelectorAll('#play .mc')].map(e => e.textContent).join('');
+        out.counts = [1, 2, 3, 4, 5].map(s => +document.querySelector('#cnt' + s).textContent);
+        click('Back'); await nap(200); out.step = document.querySelector('#preview').textContent; out.centre = document.querySelectorAll('#centerCards .card').length;
+        document.querySelector('#play .rp-mode').click(); await nap(200);
+        const last = document.querySelector('#replay [aria-label="End"]'); last.click(); await nap(200);
+        out.sumEnd = document.querySelector('#rpLabel').textContent; out.sumCounts = [0, 1, 2, 3, 4, 5].map(s => +document.querySelector('#rpN' + s).textContent);
+        out.backs = document.querySelectorAll('#replay .rp-hand .card.back').length;
+        return out;
+      }, x.code);
+      const cnt = c.counts.split(',').map(Number);
+      t.ok(/Partial game: it stops at the reported play/.test(v.end) && /Partial game/.test(v.sumEnd), 'both replays end there: ' + JSON.stringify(v));
+      t.ok(/^\?*$/.test(v.mini) && v.counts.join() === cnt.slice(1).join() && v.sumCounts.join() === cnt.join(), 'unseen cards stay unknown and the counts are right: ' + JSON.stringify([v, cnt]));
+      t.ok(v.backs === cnt.reduce((q, k, s) => q + (p === b && s === 0 ? 0 : k), 0) || p === b, 'summary shows them face down: ' + JSON.stringify([v, cnt]));
     }
     await t.gameEnds([a]);
   }],

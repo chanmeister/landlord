@@ -26,7 +26,7 @@ const UI = (() => {
 
   // role=button: Chrome on Android won't open Touch to Search for a tap inside an ARIA widget (card ranks are text)
   function cardEl(c, size = '', faceDown = false) {
-    if (faceDown) return h('div', { class: `card back ${size}`, role: 'button' });
+    if (faceDown || c.ph) return h('div', { class: `card back ${size}`, role: 'button' }); // ph: a card nobody here has seen
     if (c.p >= 16) {
       const red = c.p === 17;
       return h('div', { class: `card joker ${size} ${red ? 'red' : ''}`, 'data-id': c.id, role: 'button' },

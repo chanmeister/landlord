@@ -7,7 +7,7 @@ const stub='const Store={get:(k,d)=>d,set(){}};const PlayMode={};const document=
 const History=new Function('Engine','Game',stub+src('history.js')+'\nreturn History;')(Engine,Game);
 const DEF=eval(src('bots.js').match(/const DEFAULTS = (\[\[[\s\S]*?\]\])/)[1]);
 const prof=n=>{const b=DEF.find(d=>d[0].toLowerCase()===String(n).replace(/[- ]bot$/i,'').toLowerCase());return b?{style:b[1],aggr:(b[2]-5)/5}:{style:'balanced',aggr:0};};
-const txt=fs.readFileSync(process.argv[2],'utf8');const code=txt.match(/LL[123]-\S+/)[0];
+const txt=fs.readFileSync(process.argv[2],'utf8');const code=txt.match(/LL[123]-\S+/)[0];// a partial game (v3.55) has unknown hands: plays print without a bot pick
 const rec=History.fromCode(code);const who=process.argv[3]||'all';
 const g=Game.create({dir:rec.dir,firstBidder:rec.firstBidder});
 g.hands=rec.hands.map(h=>h.slice().sort((a,b)=>a.p-b.p||a.id-b.id));g.kitty=rec.kitty.slice();
@@ -21,10 +21,11 @@ let i=0;for(const pl of rec.plays){const s=pl.seat;const nm=rec.names[s];
  for(const b of g.bids)if(b.amount)maxBid[b.seat]=Math.max(maxBid[b.seat],b.amount);
  const seen=[],history=[];for(const e of g.played){const ps=e.combo?e.combo.cards.map(c=>c.p):null;if(ps)seen.push(...ps);history.push({seat:e.seat,ps});}
  const ctx={hand:g.hands[s],target:g.target,lastSeat:g.lastSeat,me:s,bidder:g.bidder,teamOf:x=>Game.team(g,x),counts,order:Game.orderAfter(g,s),maxBid,seen,history,profile:prof(nm),names:rec.names};
+ if(rec.partial&&pl.ids)g.hands[s]=History.reveal(g.hands[s],pl.ids);const hidden=g.hands[s].some(c=>c.ph);
  const show=who==='all'||nm.toLowerCase().startsWith(who.toLowerCase());
  const cards=pl.ids?pl.ids.map(id=>g.hands[s].find(c=>c.id===id)):null;
- if(show&&(i>=(+process.env.FROM||0))){let r;try{r=AI.choosePlay(ctx,{lookAhead:false});}catch(e){r={why:'ERR '+e.message}}
+ if(show&&(i>=(+process.env.FROM||0))){let r;if(hidden)r={why:'(partial game: hand unknown)'};else try{r=AI.choosePlay(ctx,{lookAhead:false});}catch(e){r={why:'ERR '+e.message}}
   const pick=r.play?P(r.play.cards):'pass';const act=cards?P(cards):'pass';
-  console.log(`#${i} ${nm}(${counts[s]}${Game.team(g,s)}) tgt=${g.target?P(g.target.cards)+'@'+rec.names[g.lastSeat]:'-'} act=${act} bot=${pick}${pick!==act?' *':''} | ${(r.why||'').slice(0,160)}`+(process.env.HANDS?' | hand '+P(g.hands[s]):''));}
+  console.log(`#${i} ${nm}(${counts[s]}${Game.team(g,s)}) tgt=${g.target?P(g.target.cards)+'@'+rec.names[g.lastSeat]:'-'} act=${act} bot=${hidden?'?':pick}${!hidden&&pick!==act?' *':''} | ${(r.why||'').slice(0,160)}`+(process.env.HANDS?' | hand '+P(g.hands[s]):''));}
  const res=Game.play(g,s,cards);if(!res.ok){console.log('ILLEGAL',res.err);break;}i++;}
 console.log('winner',rec.names[g.winner]);
