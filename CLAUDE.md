@@ -563,6 +563,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   so `start()` took `netOpts.g`, the finished game with its leftover hands, instead of the saved deal. `playDeal` now clears `net`/`netOpts`;
   if this phone is still at the online table (`api.atTable`) it keeps `backNet`, so ‹ / Home from the practice deal go to the lobby, and the
   host's next game still pulls the player in. mptest 51 (fails on v3.51). `toCode` needs every hand, so a non-host can't make a code mid-game online.
+- v3.53 (Vincent): 🎮 Play this deal › Keep the bids no longer acts the bidding out: play.js `biddingLoop` applies `g.scriptBids` at once
+  after the deal and goes straight to the middle cards (the toast still says who won the bid). A bug report from mid-bidding applies the bids
+  it has, then bidding goes on live. Tested (Playwright): you as bidder / partner / farmer, mid-bidding, all passed, Bid again.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

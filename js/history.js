@@ -366,7 +366,7 @@ const Replay = (() => {
     const go = keep => { m.close(); if (before) before(); PlayMode.playDeal(r, keep); };
     m = UI.modal([h('h2', {}, `🎮 Play game ${r.gameNo}'s deal`),
       h('p', { class: 'sub', style: 'margin:0 0 8px' }, `Everyone gets the same starting cards, with the same first bidder and direction, against your current bots. Practice only: it isn't added to the scores, but it is saved in History.`),
-      r.autoWin ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'Everyone passed in this game, so keeping the bids ends it straight away.') : null,
+      r.autoWin ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'Everyone passed in this game, so keeping the bids ends it straight away.') : h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'Keep the bids skips the bidding and starts at the middle cards.'),
       h('div', { class: 'actions', style: 'flex-wrap:wrap' },
         h('button', { class: 'btn', onclick: () => m.close() }, 'Cancel'),
         h('button', { class: 'btn', onclick: () => go(false) }, 'Bid again'),

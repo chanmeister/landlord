@@ -794,19 +794,25 @@ const PlayMode = (() => {
   }
 
   async function biddingLoop(ep) {
+    // A saved deal, keeping its bids (Vincent, v3.53): don't act the bidding out again, go straight to the middle cards.
+    // (A bug report from mid-bidding holds only some of the bids: the live bidding carries on from there.)
+    const kept = !!(g.scriptBids && g.scriptBids.length);
+    if (kept) {
+      while (g.phase === 'bidding' && g.scriptBids.length) Game.placeBid(g, g.turn, g.scriptBids.shift().amount);
+      setTitle();
+    }
+    const skipped = kept && g.phase !== 'bidding';
     while (g.phase === 'bidding') {
       if (!alive(ep)) return;
       updateSeats();
       const s = g.turn;
       let amount;
-      const scripted = g.scriptBids && g.scriptBids.length ? g.scriptBids.shift() : null;
-      if (scripted) { await wait(delay()); amount = scripted.amount; } // a saved deal, keeping its bids
-      else if (s === 0 && myMove()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
+      if (s === 0 && myMove()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
       else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s))); }
       else { await wait(delay()); amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); }
       if (!alive(ep)) return;
       if (s !== 0 && (!net || net.host)) {
-        devNote(s, `${amount ? 'bids ' + amount : 'passes'}${scripted ? ' (as in the saved game)' : ''} · ${AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount)}${botStyle(s)}`, true);
+        devNote(s, `${amount ? 'bids ' + amount : 'passes'} · ${AI.bidWhy(g.hands[s], g.highBid, profileOf(s), amount)}${botStyle(s)}`, true);
       }
       Game.placeBid(g, s, amount);
       bubble(s, amount ? `Bid ${amount}` : 'Pass', amount ? 'bid' : 'pass');
@@ -834,7 +840,7 @@ const PlayMode = (() => {
     const nm = names();
     Sfx.ding();
     toast(`${nm[g.bidder]} wins the bid at ${g.highBid}. Landlords: ${nm[g.bidder]} & ${nm[g.partner]}`, 2600);
-    await wait(1200);
+    if (!skipped) await wait(1200);
     clearBubbles(); $('#bidLog').innerHTML = '';
     await kittyPhase(ep);
   }
