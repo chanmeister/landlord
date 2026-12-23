@@ -2,7 +2,7 @@
 /* Paired A/B test of a bot-logic change: the same deals and bids are played out with
  *   base = everyone on A, L = landlords on B (farmers A), T = farmers on B (landlords A).
  * Usage: node tools/ab.js <games> <seed> [<repo A>] [<repo B>] [json options for B's AI] [outFile]
- * e.g. node tools/ab.js 1000 7 . . '{"WINPLAN":{"lead":0.4}}'   (look-ahead off; prints one summary) */
+ * e.g. node tools/ab.js 1000 7 . . '{"WINPLAN":{"lead":0.4}}'   (look-ahead off unless LOOK=24 is set; prints one summary) */
 'use strict';
 const fs = require('fs'), path = require('path');
 const [,, G = 200, SEED = 1, RA = '.', RB = '.', OPT = '{}', OUT] = process.argv;
@@ -13,6 +13,8 @@ const load = repo => { const s = f => fs.readFileSync(path.join(repo, 'js', f), 
   return new Function('module', s('engine.js') + '\n' + s('ai.js') + '\n' + s('game.js') + '\nreturn { Engine, AI, Game };')({}); };
 const A = load(RA), B = load(RB), { Engine: E, Game } = A;
 for (const [k, v] of Object.entries(JSON.parse(OPT))) Object.assign(B.AI[k], v);
+const DEALS = +(process.env.LOOK || 0); // LOOK=24: look-ahead on with 24 deals (slower)
+for (const X of [A, B]) Object.assign(X.AI.LOOK, { minDeals: DEALS, maxDeals: DEALS, ms: 1e9, on: DEALS > 0 });
 const DEF = eval(fs.readFileSync(path.join(RA, 'js/bots.js'), 'utf8').match(/const DEFAULTS = (\[\[[\s\S]*?\]\])/)[1]).map(([name, style, level]) => ({ name, style, level }));
 const prof = b => ({ style: b.style, aggr: (b.level - 5) / 5 });
 let base = []; // the base game's decisions
@@ -35,7 +37,7 @@ function play(i, mode) {
     const ctx = { hand: g.hands[s], target: g.target, lastSeat: g.lastSeat, me: s, bidder: g.bidder, teamOf: x => Game.team(g, x), counts, order: Game.orderAfter(g, s), maxBid, seen: seen.slice(), history: history.slice(), profile: pr[s], names };
     // Until B first plays differently, A's seats replay the base game's decisions (and random stream): same result, faster.
     const rec = same && ai === A.AI && mode !== 'base' ? base[n - 1] : null;
-    let r; if (rec) { r = rec.r; st = rec.st; } else try { r = ai.choosePlay(ctx, { lookAhead: false }); } catch (e) { o.err++; if (o.err < 3) console.error(e.stack.split('\n').slice(0, 3).join(' | ')); r = {}; }
+    let r; if (rec) { r = rec.r; st = rec.st; } else try { r = ai.choosePlay(ctx, { lookAhead: DEALS > 0 }); } catch (e) { o.err++; if (o.err < 3) console.error(e.stack.split('\n').slice(0, 3).join(' | ')); r = {}; }
     const last = g.lastSeat, tgt = g.target, ids = r && r.play ? r.play.cards.map(x => x.id).join() : '';
     if (mode === 'base') base.push({ r, st, ids }); else if (same && ids !== base[n - 1].ids) { same = false; o.diff++; }
     let res = Game.play(g, s, r && r.play ? r.play.cards : null);

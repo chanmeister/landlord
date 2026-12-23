@@ -117,5 +117,42 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       ],
       me: 0, bidder: 3, bid: 4, target: 'K', lastSeat: 5, history: [[5, 'K']] }),
       expect: { play: '9 9 9 9' } },
+    // ---- v3.51 (part 20b finding 3): a landlord keeps an early bomb. May (bidder) bombed a single 2 with 7777 while no
+    // farmer was close to going out and 333, 10 10 and AAA were still to play.
+    { name: 'landlord keeps 7777 on an early 2', ctx: () => built({
+      seats: [
+        { name: 'May', team: 'L', hand: '3 3 3 7 7 7 7 10 10 A A A' },
+        { name: 'Jono', team: 'T', hand: 15 },
+        { name: 'Chucky', team: 'L', hand: 9 },
+        { name: 'Nick', team: 'T', hand: 13 },
+        { name: 'Alice', team: 'T', hand: 10 },
+        { name: 'Maz', team: 'T', hand: 9 },
+      ],
+      me: 0, bidder: 0, bid: 3, target: '2', lastSeat: 5, history: [[5, '2']] }),
+      expect: { play: 'pass' } },
+    // ... but still bombs when the farmer holding the trick is close to going out.
+    { name: 'landlord still bombs a farmer on 2 cards', ctx: () => built({
+      seats: [
+        { name: 'May', team: 'L', hand: '3 3 3 7 7 7 7 10 10 A A A' },
+        { name: 'Jono', team: 'T', hand: 15 },
+        { name: 'Chucky', team: 'L', hand: 9 },
+        { name: 'Nick', team: 'T', hand: 13 },
+        { name: 'Alice', team: 'T', hand: 10 },
+        { name: 'Maz', team: 'T', hand: 2 },
+      ],
+      me: 0, bidder: 0, bid: 3, target: '2', lastSeat: 5, history: [[5, '2']] }),
+      expect: { play: '7 7 7 7' } },
+    // ---- v3.51: lead budget: with the lead, Jono (bidder) leads a straight that can only go as a lead, not a pair of 4s.
+    { name: 'lead budget: lead the straight, not 44', ctx: () => built({
+      seats: [
+        { name: 'Jono', team: 'L', hand: '3 4 4 4 5 6 7 10 J J J Q Q K K' },
+        { name: 'Maz', team: 'T', hand: 15 },
+        { name: 'May', team: 'T', hand: 7 },
+        { name: 'Nick', team: 'L', hand: 15 },
+        { name: 'Alice', team: 'T', hand: 11 },
+        { name: 'Mandy', team: 'T', hand: 11 },
+      ],
+      me: 0, bidder: 0, bid: 3 }),
+      expect: { type: 'straight', n: 5 } },
   ];
 };

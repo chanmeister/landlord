@@ -405,7 +405,7 @@ const AI = (() => {
   const HELP = { on: true, block: false, leave: true, feed: true, feedNext: false, feedFirst: true };
   // v3.43 free shed on a teammate's low play: gain = how much the shed must improve the hand cost (minus aggr x aggr), fc = landlord follow chance.
   const TSHED = { on: true, gain: 0.4, aggr: 0.15, fc: 0.5 };
-  // Winning the lead (part 20b finding 3), tuned with tools/ab.js: lead = weight of the lead budget when choosing a lead;
+  // Winning the lead (part 20b finding 3), tuned with tools/ab.js: landlords only: lead = weight of the lead budget when choosing a lead;
   // hold = how much stronger the rest of a landlord's hand must be before an early bomb.
   const WINPLAN = { lead: 0.2, hold: 1 };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
@@ -892,7 +892,7 @@ const AI = (() => {
       for (const c of plan(h)) { const w = E.isBomb(c) || c.key[0] >= 14 || c.n >= 5 || isWinner(c, true) ? winChance(c) : 0; win += w; need += (1 - w) * (1 - feedChance(c)); }
       return Math.max(0, need - win);
     };
-    const wp = target ? 0 : WINPLAN.lead; // leads only: weighing it when following didn't win more games
+    const wp = target || myTeam !== 'L' ? 0 : WINPLAN.lead; // landlords' leads only: farmers won slightly fewer games with it, and following gained nothing
     const short0 = wp ? short(hand, 1) : 0;
     const scored = cands.map(c => {
       const after = removeCards(hand, c.cards);
