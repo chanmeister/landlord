@@ -408,6 +408,10 @@ const AI = (() => {
   // Winning the lead (part 20b finding 3), tuned with tools/ab.js: landlords only: lead = weight of the lead budget when choosing a lead;
   // hold = how much stronger the rest of a landlord's hand must be before an early bomb.
   const WINPLAN = { lead: 0.2, hold: 1 };
+  // v3.58 (bug report g70). SAVE: a farmer keeps 2s/jokers when the bidder plays next on their own partner's trick (min = cards the partner still holds, cover =
+  // chance a teammate still takes the trick). TWO: two long hands left, highest risk to lead one and go out with the other.
+  // KEEP: look-ahead doesn't swap a spare card for a bomb.
+  const SAVE = { on: true, cover: 0.5, min: 10 }, TWO = { on: true, risk: 0.4 }, KEEP = { on: true };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -470,7 +474,11 @@ const AI = (() => {
     // landlords likely still hold bombs, and the teammate was winning anyway.
     const mateHolds = ctx.target && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) === ctx.teamOf(me);
     const bombOk = b => !mateHolds || sureFinish(removeCards(ctx.hand, b.cards));
-    for (const x of (scored || []).filter(x => E.isBomb(x.c) && bombOk(x.c)).slice(0, 2)) add(x.c);
+    // Bug report g70 (Vincent): May bombed a single Q with 6666 while holding a spare 2. The play-outs undervalue keeping the
+    // bomb, so when the rules beat an opponent's play with cards I'd play anyway, only bomb instead if that leaves one play.
+    const spare = KEEP.on && ctx.target && base.play && !E.isBomb(base.play) && plan(removeCards(ctx.hand, base.play.cards)).length < plan(ctx.hand).length;
+    const bombBetter = b => !spare || plan(removeCards(ctx.hand, b.cards)).length <= 1;
+    for (const x of (scored || []).filter(x => E.isBomb(x.c) && bombOk(x.c) && bombBetter(x.c)).slice(0, 2)) add(x.c);
     // A trick held by an opponent with 1 card left: beating it is the safe play (else they lead and go out).
     // Cautious and normal players always take it. An aggressive player sometimes gambles that a teammate
     // after them will cover it, and lets look-ahead weigh passing.
@@ -1052,6 +1060,21 @@ const AI = (() => {
         const strong = pl.find(c => E.isBomb(c) || c.key[0] >= 15);
         if (strong) return { play: strong, why: 'Two plays left: lead the strong one, then go out.' };
       }
+      // Bug report g70 (Vincent): May held 3 777 10 10 JJJJ and led 777 alone, to keep a 5-card farmer from finishing on
+      // her full house, which left 10 10, a 3 and the bomb to get rid of. Two long hands are two plays from out (the full
+      // house, then JJJJ + 3). Lead the one least likely to go wrong: beaten by something the other can't beat either, or
+      // an opponent finishing over it.
+      if (TWO.on && hand.length >= 6) {
+        const opps = opponents.filter(s => ctx.counts[s] > 0);
+        const two = cands.filter(c => !E.isBomb(c) && c.n >= 3 && hand.length - c.n >= 3).map(c => ({ c, rest: E.classify(removeCards(hand, c.cards)) })).filter(x => x.rest);
+        const risk = x => {
+          const back = E.isBomb(x.rest) || E.beats(x.rest, x.c);
+          return back ? (E.isBomb(x.rest) ? 0 : followChance(x.rest, opps, 60)) + opps.filter(s => ctx.counts[s] === x.c.n).reduce((t, s) => t + finishProb(x.c, s), 0)
+            : followChance(x.c, opps, 60);
+        };
+        const best = two.map(x => ({ ...x, r: risk(x) })).sort((a, b) => a.r - b.r)[0];
+        if (best && best.r <= TWO.risk + 0.1 * aggr) return { play: best.c, why: `Two plays left: lead your ${lc(E.describe(best.c))}, then go out with your ${lc(E.describe(best.rest))}.` };
+      }
       // A tenant teammate plays next: shed my low cards. If they're not racing they'll cover it high
       // before the landlord; if they are, they can shed a low card of their own on it.
       if (HELP.on && myTeam === 'T' && !nextIsOpp && nextSeat !== undefined && nearN > 2) {
@@ -1305,6 +1328,16 @@ const AI = (() => {
     // friendly players still to act after me who might cover
     const friendsAfter = ctx.order.filter(s => ctx.teamOf(s) === myTeam && s !== ctx.me);
 
+    // Bug report g70 (Vincent): Alice (farmer) put 2 2 on the partner's K K "to block the bidder" sitting after her, then had
+    // nothing better to lead than 5 5, straight into him. The bidder won't beat his own partner's play, so there was
+    // nothing to block. Keep 2s and jokers for a landlord who is close to going out, or for what the bidder plays himself,
+    // when a teammate can still cover this trick and my own hand wouldn't finish from the lead.
+    if (SAVE.on && myTeam === 'T' && nextSeat === ctx.bidder && lastSeat !== nextSeat && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[lastSeat] >= SAVE.min && !danger && nonBomb.length && nonBomb.every(x => x.c.key[0] >= 15)) {
+      const mates = friendsAfter.filter(s => ctx.counts[s] > 0 && ctx.order.indexOf(s) < ctx.order.indexOf(lastSeat));
+      const cover = 1 - mates.reduce((p, s) => p * (1 - coverChance(s, target)), 1);
+      const left = plan(removeCards(hand, nonBomb[0].c.cards)).filter(c => !E.isBomb(c) && !isWinner(c)).length;
+      if (left >= 3 && cover >= SAVE.cover - 0.15 * aggr) return { play: null, why: `${nm(nextSeat)} won't beat their own partner's play, so there's nothing to block: keep your ${E.describe(nonBomb[0].c).replace(/^./, x => x.toLowerCase())} for what they play next. A teammate can still take this.` };
+    }
     if (nonBomb.length && guard) {
       // block: among reasonable options take the highest, so the landlord has to spend big
       // Block high, but don't spend 2s/jokers on a cheap trick while the bidder still has lots of cards.
@@ -1368,7 +1401,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP };
 })();
 if (false) module.exports = AI;
 

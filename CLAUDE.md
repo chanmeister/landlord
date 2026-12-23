@@ -588,6 +588,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   "now it would play X" when today's bot differs; games without reasons recompute as before. tools/rp.js prints "in the game: ..." lines. mptest 52 checks every bot move.
 - v3.57 (Vincent): 📤 Share (and its copy fallback) removed from the 🐞 dialog; 🐙 Send to Vincent is the only way. It works on the live site only (the relay's
   CORS): `relayOk` now checks the hostname, and elsewhere (claude.ai copy, localhost) the dialog says so. Offline / relay down / over the daily cap: queued as before.
+- v3.58 (bug reports g70 p39 + p71): (1) Alice (farmer) put 2 2 on partner May's K K "to block" bidder Nick sitting after her, then led 5 5 into him.
+  ai.js `SAVE`: when the bidder plays next on their own partner's trick (partner >= 10 cards, no danger), only 2s/jokers would beat it, my hand
+  keeps 3+ losers afterwards and teammates cover with chance >= 0.5 - 0.15*aggr: pass. (2) May bombed a Q with 6666 holding a spare 2: a look-ahead
+  pick. `KEEP`: look-ahead no longer swaps a play that shortens the plan for a bomb unless the bomb leaves one play. The real cause of the 2's lower
+  score: after 2, joker, 6666 she split 3 777 10 10 JJJJ to keep a farmer on 5 cards from finishing. `TWO`: with two long hands left (3+ cards each)
+  lead the less risky one, then go out with the other. From her seat, 300 random deals played out by bots: 2 wins 95%, 6666 90% (2 was 84% before TWO).
+  tools/ab.js, look-ahead off, 1267 deals: TWO farmers +0.9% (z 2.5), landlords -0.3% (z -1.3); SAVE farmers -0.3% (z -0.5, even). Look-ahead on: 1560 deals, farmers 58 gained / 38 lost
+  (+1.3%, z 2.0), landlords 8 / 10 (even).
+  `lookAhead: true` on a bottest case runs it with look-ahead. 3 cases (34 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -3,6 +3,7 @@
  * Hand-built position: ctx: () => built({...}) (see bottest.js). Expectations (all optional, all must hold):
  *   play: 'A A A 6 6' | 'pass' (exact ranks, any order), notPass, not: 'K K K K' | ['pass', ...], type: 'single'|'fullhouse'|...,
  *   n: card count, maxRank: 'A' (no card above), noBomb, why: /regex/, test: (combo, result, ctx) => bool.
+ * lookAhead: true on a case: run it with look-ahead on (default off).
  * Keep expectations as loose as the fix allows (e.g. "a single below 2", not one exact card) so harmless tweaks don't fail them. */
 'use strict';
 // Vincent's games quoted in CLAUDE.md (v1.99 LL3 game, to-do item 6 Mandy LL2 game).
@@ -154,5 +155,17 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       ],
       me: 0, bidder: 0, bid: 3 }),
       expect: { type: 'straight', n: 5 } },
+    // ---- v3.58 (bug reports g70): Alice (farmer) put 2 2 on partner May's K K "to block" the bidder sitting after her.
+    { name: 'g70 #29 Alice keeps 2 2 on the partner\'s K K', ctx: () => fromCode(R + '2026-12-23-g70-p39-ayf8e.txt', 29), expect: { play: 'pass' } },
+    // May bombed Vincent's Q with 6666 while holding a spare 2 (a look-ahead pick, so this one runs with look-ahead on).
+    { name: 'g70 #57 May plays her 2 on the Q, no bomb', lookAhead: true, ctx: () => fromCode(R + '2026-12-23-g70-p71-kdmag.txt', 57), expect: { play: '2' } },
+    // ... and with two long hands left she leads one and goes out with the other, instead of splitting them (777 alone).
+    // (From that turn: say she plays the 2, Intelligate covers it with the small joker, she takes it back with 6666 and leads.)
+    { name: 'g70 two long hands: don\'t split them into a farmer on 5', ctx: () => {
+      const c = fromCode(R + '2026-12-23-g70-p71-kdmag.txt', 57), gone = [6, 6, 6, 6, 15];
+      const i = c.names.indexOf('Intelligate');
+      return { ...c, hand: c.hand.filter(x => !gone.includes(x.p)), target: null, lastSeat: null, counts: { ...c.counts, [c.me]: 10, [i]: c.counts[i] - 1 },
+        seen: [...c.seen, 15, 16, 6, 6, 6, 6], history: [...c.history, { seat: c.me, ps: [15] }, { seat: i, ps: [16] }, { seat: c.me, ps: [6, 6, 6, 6] }] };
+    }, expect: { n: 5 } }, // the full house or JJJJ + 3: either way the other one goes out next
   ];
 };

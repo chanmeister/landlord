@@ -97,7 +97,9 @@ for (const t of cases) {
       if (t.bid) { const b = t.bid(); got = String(b.got); if (!b.ok) errs.push(b.err); }
       else {
         const ctx = t.ctx();
-        const r = AI.choosePlay(ctx, { lookAhead: false });
+        // lookAhead: true on a case runs it with look-ahead on, 120 deals (as in the live game).
+        const la = !!t.lookAhead, minD = AI.LOOK.minDeals; AI.LOOK.on = la; if (la) AI.LOOK.minDeals = 120;
+        const r = AI.choosePlay(ctx, { lookAhead: la, ms: la ? 1e9 : undefined }); AI.LOOK.on = false; AI.LOOK.minDeals = minD;
         got = show(r.play); why = r.why || '';
         errs = check(t.expect, r, ctx);
       }
