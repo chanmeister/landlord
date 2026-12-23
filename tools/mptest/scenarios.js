@@ -933,7 +933,7 @@ module.exports = [
     const posts = {};
     const relay = async p => { // the relay button needs https: switch that check off, and catch what is sent
       posts[p.name] = [];
-      await p.ctx.route(/\/js\/play\.js/, async route => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()).replace("&& location.protocol === 'https:'", '') }); });
+      await p.ctx.route(/\/js\/play\.js/, async route => { const r = await route.fetch(); await route.fulfill({ response: r, body: (await r.text()).replace("&& location.hostname === 'chanmeister.github.io'", '') }); });
       await p.ctx.route(/landlord-bug-relay/, route => { if (route.request().method() === 'POST') posts[p.name].push(JSON.parse(route.request().postData())); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{}' }); });
       await p.reopen();
     };

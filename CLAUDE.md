@@ -586,6 +586,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `WHY_PRIMER` (history.js). NEVER change WHY_PRIMER or `Coder` (old codes stop decoding; `tools/why-golden.json` in bottest guards it): add a new version instead.
   Code length ~185 -> ~640 letters (max seen 966); above 2900 the oldest reasons are dropped (relay limit 3000). 🧠 in replays shows the kept reason, plus
   "now it would play X" when today's bot differs; games without reasons recompute as before. tools/rp.js prints "in the game: ..." lines. mptest 52 checks every bot move.
+- v3.57 (Vincent): 📤 Share (and its copy fallback) removed from the 🐞 dialog; 🐙 Send to Vincent is the only way. It works on the live site only (the relay's
+  CORS): `relayOk` now checks the hostname, and elsewhere (claude.ai copy, localhost) the dialog says so. Offline / relay down / over the daily cap: queued as before.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

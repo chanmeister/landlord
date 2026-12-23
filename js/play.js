@@ -41,8 +41,8 @@ const PlayMode = (() => {
   const alive = ep => ep === epoch;
 
   /* ---------- Bug reports to GitHub (relay: tools/relay/worker.js, a Cloudflare Worker that holds the GitHub key) ---------- */
-  const RELAY_URL = 'https://landlord-bug-relay.vpchan.workers.dev/'; // the Worker's URL; the 🐙 Send button only shows once this is set
-  const relayOk = () => !!RELAY_URL && location.protocol === 'https:';
+  const RELAY_URL = 'https://landlord-bug-relay.vpchan.workers.dev/'; // the Worker's URL; it only takes reports from the live site
+  const relayOk = () => !!RELAY_URL && location.hostname === 'chanmeister.github.io';
   // Returns 'sent', 'queued' (offline / relay down: kept in Store.bugQueue and sent later) or 'failed' (rejected).
   async function sendBug(r) {
     let res;
@@ -130,17 +130,6 @@ const PlayMode = (() => {
     let code; try { code = History.toCode(rec); } catch (e) { UI.toast('Could not make a code for this game'); return; }
     const note = h('textarea', { class: 'codebox', rows: 3, placeholder: 'What went wrong? (optional)' });
     const noteText = () => [where, note.value.trim()].filter(Boolean).join('\n');
-    const text = () => `Landlord bug report (v${APP_VERSION}, game ${gameNo}, play ${playNo})\n` +
-      (noteText() ? noteText() + '\n' : '') + (partial ? PARTIAL + '\n' : '') + code;
-    const copy = async () => {
-      let ok = false;
-      try { await navigator.clipboard.writeText(text()); ok = true; } catch (e) {}
-      UI.toast(ok ? 'Bug report copied' : 'Could not copy: use Share');
-    };
-    const share = async () => {
-      if (!navigator.share) return copy();
-      try { await navigator.share({ title: 'Landlord bug report', text: text() }); } catch (e) { if (e && e.name !== 'AbortError') copy(); }
-    };
     const send = async ev => {
       const b = ev.currentTarget; if (b.disabled) return;
       b.disabled = true;
@@ -156,19 +145,17 @@ const PlayMode = (() => {
         return;
       }
       const res = await sendBug({ code, note: nt, ver: APP_VERSION, game: gameNo, play: playNo });
-      if (res === 'failed') { toast('Could not send: use Share'); b.disabled = false; return; }
+      if (res === 'failed') { toast('Could not send the report. Try again later.'); b.disabled = false; return; }
       toast(res === 'sent' ? 'Bug report sent to Vincent' : 'No connection: it will send next time you\'re online', 2600);
       m.close();
     };
     let m;
     m = UI.modal([h('h2', {}, '🐞 Report a bug'),
       h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'This sends the game so far as a code, so the bots\' choices can be replayed. Add a note about what looked wrong.'),
-      partial ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'You can\'t see the other hands in an online game, so 🐙 Send waits until this game ends and then sends the whole game. 📤 Share works now, with the game so far (partial: the other hands stay unknown).') : null,
+      partial ? h('p', { class: 'sub', style: 'margin:0 0 8px' }, 'You can\'t see the other hands in an online game, so your report waits until this game ends and then sends the whole game.') : null,
       h('p', { class: 'sub', style: 'margin:0 0 8px;color:#e8b04a' }, '⚠ Reports and notes are public. Don\'t include any private information.'),
-      note,
+      relayOk() ? note : h('p', { class: 'sub' }, 'Reports can only be sent from chanmeister.github.io/landlord.'),
       h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => m.close() }, 'Close'),
-        
-        h('button', { class: 'btn' + (relayOk() ? '' : ' gold'), onclick: share }, '📤 Share'),
         relayOk() ? h('button', { class: 'btn gold', onclick: send }, '🐙 Send to Vincent') : null)]);
   }
 
