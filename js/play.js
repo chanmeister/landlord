@@ -594,6 +594,16 @@ const PlayMode = (() => {
     return { pos: out, cw, ch, height: 20 + (needTwo(23) ? Math.round(ch * 0.5) : 0) + ch + 6 };
   }
 
+  // Mark every card that could be part of a play on the current trick, while it's your turn to follow (class .can;
+  // the colour, or none, comes from ⚙ Options › Highlight playable cards via a class on #app).
+  let turnAt = null; // {g, n: plays so far, seat} of the turn you're on: out of date by itself once anything is played or undone
+  function markPlayable() {
+    const on = turnAt && !rp && turnAt.g === g && turnAt.n === g.played.length && turnAt.seat === shown && g.target;
+    const ranks = on ? Engine.playableRanks(g.hands[shown], g.target) : null;
+    const ids = new Set(on ? g.hands[shown].filter(c => ranks.has(c.p)).map(c => c.id) : []);
+    document.querySelectorAll('#hand > .card').forEach(e => e.classList.toggle('can', ids.has(+e.dataset.id)));
+  }
+
   function renderHand(animateIn = false, highlightIds = []) {
     const hand = $('#hand');
     hand.querySelectorAll(':scope > .card').forEach(e => e.remove());
@@ -607,6 +617,7 @@ const PlayMode = (() => {
       if (animateIn) el.animate([{ transform: 'translateY(50px) rotate(-8deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 340, delay: idx * 35, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' });
     });
     layoutHand(false);
+    markPlayable();
     updatePreview();
   }
 
@@ -727,6 +738,7 @@ const PlayMode = (() => {
   function setControls(btns) {
     const c = $('#controls'); c.innerHTML = '';
     c.append(...btns);
+    markPlayable();
     if ($('#app').classList.contains('landscape')) pointArrow(); // buttons change the room the arrow has
   }
 
@@ -1203,6 +1215,7 @@ const PlayMode = (() => {
     return new Promise(res0 => {
       const res = r => res0(back(r));
       const leading = !g.target;
+      turnAt = { g, n: g.played.length, seat };
       const playBtn = h('button', { class: 'btn gold', id: 'btnPlay', disabled: true }, 'Play');
       const cantPlay = !leading && !Engine.allPlays(g.hands[seat], g.target).length;
       const passBtn = h('button', { class: 'btn' + (cantPlay ? ' gold' : ''), disabled: leading, 'aria-label': cantPlay ? 'Pass (no play possible)' : 'Pass' }, 'Pass');

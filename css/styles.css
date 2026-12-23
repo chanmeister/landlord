@@ -105,6 +105,9 @@ body.replaying.bidphase{--felt1:#47408f;--felt2:#1f1a48}
 .card.joker .big{font-size:calc(var(--cw)*.55)}
 .card.back{background:repeating-linear-gradient(45deg,#8e1d1d 0 5px,#a82828 5px 10px);border:3px solid #fff}
 .card.back::after{content:"";position:absolute;inset:5px;border:1.5px solid rgba(255,220,140,.7);border-radius:4px}
+/* cards you can play on this trick (play.js markPlayable), in the colour picked in Options */
+#app.can-green{--can:#b9f0b4}#app.can-purple{--can:#dcc6fb}#app.can-orange{--can:#ffd49a}
+#app:is(.can-green,.can-purple,.can-orange) #hand>.card.can{background:var(--can)}
 .card.sel{transform:translateY(-16px);box-shadow:0 0 0 2px var(--gold),0 8px 14px rgba(0,0,0,.35)}
 .card.hint{box-shadow:0 0 0 2px #6fe3ff,0 6px 12px rgba(0,0,0,.3)}
 .card.sm{--cw:30px;--ch:42px;border-radius:5px}

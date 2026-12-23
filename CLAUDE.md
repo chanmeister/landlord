@@ -606,6 +606,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   Her 4 from 44 55 stays (55 still makes the full house; Vincent: decent play), then she plays the 10 on the 4.
   tools/ab.js look-ahead ON, 3120 deals: landlords 217 gained / 215 lost, farmers 268 / 255 (even). With look-ahead off low2 looked like +3% for landlords (z 3.6):
   it didn't hold. A flat charge for every split pair gained nothing. 2 cases (36 pass).
+- v3.60 (Vincent): cards you can play on the current trick are tinted while it's your turn to follow (solo, online, 🎮 bots' hands; not when leading).
+  ⚙ Options › Highlight playable cards: Off / Green / Purple / Orange (Store `highlight`, default 'green'; class `can-<colour>` on #app). engine.js
+  `playableRanks(hand, target)` = every rank that is in any legal play, all copies tinted; bombs count, so a four lights up on every trick; the spare card
+  of a four + one doesn't (any card fits). play.js `markPlayable()` (from `renderHand` and `setControls`) sets `.can`; `turnAt` goes stale by itself after a
+  play or undo. Checked against a brute-force of every subset (1500 random hands) and in Playwright: nothing tinted exactly when Pass is gold.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

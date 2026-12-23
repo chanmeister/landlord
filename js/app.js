@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.59';
+const APP_VERSION = '3.60';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -39,6 +39,8 @@ const App = (() => {
   function applyPrefs() {
     const app = document.getElementById('app');
     app.classList.toggle('fourcolor', !!Store.get('fourColor', false));
+    const hl = Store.get('highlight', 'green'); // tint of the cards you can play on this trick ('' = off)
+    ['green', 'purple', 'orange'].forEach(c => app.classList.toggle('can-' + c, hl === c));
     const realLand = innerWidth > innerHeight;
     const mode = Dev.on() ? Store.get('layout', 'auto') : 'auto'; // auto | portrait | landscape (forcing one is a developer option)
     const land = mode === 'landscape' ? true : mode === 'portrait' ? false : realLand;
@@ -63,6 +65,8 @@ const App = (() => {
       seg([['normal', 'Normal'], ['fast', 'Fast']], Store.get('speed', 'normal'), v => Store.set('speed', v)),
       h('span', { class: 'sub' }, '4-colour suits'),
       seg([[true, 'On'], [false, 'Off']], !!Store.get('fourColor', false), v => { Store.set('fourColor', v); applyPrefs(); }),
+      h('span', { class: 'sub' }, 'Highlight playable cards'),
+      seg([['', 'Off'], ['green', 'Green'], ['purple', 'Purple'], ['orange', 'Orange']], Store.get('highlight', 'green'), v => { Store.set('highlight', v); applyPrefs(); }),
       h('span', { class: 'sub' }, 'Bots'),
       h('button', { class: 'btn ghost', style: 'padding:8px 10px;font-size:13px', onclick: () => botsModal() }, '🤖 Names & play styles…'),
       h('span', { class: 'sub' }, 'Sound'),

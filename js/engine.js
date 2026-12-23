@@ -218,7 +218,23 @@ const Engine = (() => {
     return res;
   }
 
-  return { BJ, RJ, LABEL, SUITS, ALL_POWERS, COPIES, buildDeck, shuffle, sortCards, countMap, classify, beats, isBomb, describe, allPlays, groups, runs, isConsecutive, TYPE_NAME };
+  // Ranks in the hand that can be part of a play beating the target (for highlighting). The spare card of a four + one
+  // is left out: any card fits there, so it would light up the whole hand.
+  function playableRanks(hand, target) {
+    const out = new Set(), have = groups(hand);
+    for (const c of allPlays(hand, target, { allKickers: true })) {
+      if (c.type === 'quad1') { out.add(c.key[0]); continue; }
+      const used = new Set(c.cards.map(x => x.p));
+      used.forEach(p => out.add(p));
+      if (c.type === 'airplanepairs') { // allPlays only lists the lowest pairs: any other pair goes with these triples too
+        const t3 = [...used].filter(p => c.cards.filter(x => x.p === p).length === 3);
+        for (const p of Object.keys(have).map(Number)) if (p < 16 && !t3.includes(p) && have[p].length >= 2) out.add(p);
+      }
+    }
+    return out;
+  }
+
+  return { playableRanks, BJ, RJ, LABEL, SUITS, ALL_POWERS, COPIES, buildDeck, shuffle, sortCards, countMap, classify, beats, isBomb, describe, allPlays, groups, runs, isConsecutive, TYPE_NAME };
 })();
 if (false) module.exports = Engine;
 
