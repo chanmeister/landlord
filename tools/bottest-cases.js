@@ -180,5 +180,31 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     { name: 'g75 #42 Chucky leads the full house (look-ahead)', lookAhead: true, ctx: () => fromCode(R + '2026-12-24-g75-p0-tf81o.txt', 42), expect: { type: 'fullhouse' } },
     // ... and Maz (farmer) put A A on teammate May's Q Q "so the bidder can't follow cheaply".
     { name: 'g75 #53 Maz leaves May\'s Q Q alone', ctx: () => fromCode(R + '2026-12-24-g75-p0-tf81o.txt', 53), expect: { play: 'pass' } },
+    // ---- v3.65: a landlord doesn't spend its bomb on a farmer who only looks like they're racing (8 cards, two overtakes of a teammate).
+    { name: 'v3.65 landlord keeps 9999 on a racing read alone', ctx: () => built({
+      seats: [
+        { name: 'Nick', team: 'L', hand: '3 4 4 5 6 8 8 9 9 9 9 10 J' },
+        { name: 'May', team: 'T', hand: 14 },
+        { name: 'Jono', team: 'T', hand: 8 },
+        { name: 'Alice', team: 'L', hand: 14 },
+        { name: 'Maz', team: 'T', hand: 13 },
+        { name: 'Mandy', team: 'T', hand: 13 },
+      ],
+      me: 0, bidder: 0, bid: 3, target: '2', lastSeat: 2, seen: '5 J 6 6 K K 7 2',
+      history: [[1, '5'], [2, 'J'], [3, null], [4, null], [5, null], [0, null], [1, null], [2, '6 6'], [3, null], [4, null], [5, null], [0, null],
+        [1, 'K K'], [2, null], [3, null], [4, null], [5, null], [0, null], [1, '7'], [2, '2']] }),
+      expect: { play: 'pass', why: /racing/ } },
+    // The note names the made hand a follow breaks, instead of "cards you would play anyway".
+    { name: 'v3.65 note: which hand a follow breaks', ctx: () => built({
+      seats: [
+        { name: 'Nick', team: 'L', hand: '6 6 8 8 9 J J J K K K 2' },
+        { name: 'May', team: 'T', hand: 14 },
+        { name: 'Jono', team: 'T', hand: 14 },
+        { name: 'Alice', team: 'L', hand: 14 },
+        { name: 'Maz', team: 'T', hand: 13 },
+        { name: 'Mandy', team: 'T', hand: 13 },
+      ],
+      me: 0, bidder: 0, bid: 3, target: '5 5', lastSeat: 5, seen: '5 5', history: [[5, '5 5']] }),
+      expect: { play: '6 6', why: /breaks up your full house of Js/ } },
   ];
 };

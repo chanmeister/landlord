@@ -639,6 +639,12 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   or the next game began mid-join: `dropTable()`, `callOffJoin()`, and `off()` checks after each await in `maybeJoin`. (4) the scores transaction is lost, not queued, when
   the host drops at the game's end: `addScores` retries, and counts a game once by `games.gN`. `?beat=` = heartbeat seconds in tests. (5) a player who was away while the host updated and
   started the next game is taken to the lobby (Update now), not left on the old results. mptest 60-64.
+- v3.65 (Vincent: "do the bots routinely break up made hands?", then yes to testing the racing case and fixing it + the note). Measured on v3.63, 390 games: ~1 play in 5
+  uses part of a made hand, ~4 a game leave no fewer plays; 1432 such follows played out both ways: break 46.6%, pass 44.6% (even). Racing read only (`racingOnly`; only
+  landlord bots hit it), 409 spots: break 37.7%, pass 38.6% = even, so left alone (an earlier 32% v 55% on 29 spots was chance). BOMBS on a racing read only: 1098 spots
+  41.8% v pass 47.2%, a fresh 1009 spots 43.1% v 45.2%. ai.js: `racingOnly` no longer counts as `danger` for bombs / joker bombs; they still go when the own hand is strong
+  enough (afterCost bars) or an opponent is really nearly out. `followWhy`: "Beats it using cards you would play anyway" only when the plan gets shorter, else it names the
+  hand it breaks. tools/ab.js look-ahead ON, 3233 deals: landlords 114 gained / 91 lost (+0.7%, z 1.6, not proven). 2 cases (43 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

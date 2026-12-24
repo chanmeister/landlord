@@ -1426,7 +1426,7 @@ const AI = (() => {
         const mateCov = friendsAfter.filter(s => ctx.counts[s] > 0).find(s => coverChance(s, target) >= 0.6 - 0.15 * aggr);
         if (mateCov != null) return { play: null, why: `An opponent looks like they're racing, but a teammate after you can likely beat this: keep your hand whole.` };
       }
-      if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: !breaks ? 'Beats it using cards you would play anyway.' : racingOnly ? 'An opponent looks like they\'re racing, so contest it even if it breaks a set.' : danger ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'A high play is on the table: contest it now even if it breaks a set, or they keep the lead.' };
+      if (!breaks || danger || tgtTop >= 13) return { play: best.c, why: !breaks ? followWhy(hand, best.c) : racingOnly ? 'An opponent looks like they\'re racing, so contest it even if it breaks a set.' : danger ? 'An opponent is close to going out, so contest it even if it breaks a set.' : 'A high play is on the table: contest it now even if it breaks a set, or they keep the lead.' };
       if (friendsAfter.length && !danger) return { play: null, why: 'Beating this would break up your hand; teammates still get a chance.' };
       if (best.cost <= baseCost + 1.2) return { play: best.c, why: 'Take control of the trick.' };
       return { play: null, why: 'Beating this would cost too much; pass.' };
@@ -1439,19 +1439,39 @@ const AI = (() => {
       // (82% v 81% over 320 deals from Mandy's seat; the split pair 69%) and keeps the bomb.
       if (splitCut && outIfLead(lastSeat) < 0.2 && nearN > 4) return { play: null, why: `Don't break up your ${lc(E.describe(bombs[0].c))} for a play that won't hold: pass and keep the bomb.` };
       const b = bombs[bombs.length > 1 ? 0 : 0];
+      // A racing read alone (not a low card count) isn't worth a bomb: over 2107 landlord spots played out both ways, bombing on it won
+      // 42.5%, passing 46.2%. Bomb only if my own hand is strong enough below.
+      const raceSave = racingOnly && 'An opponent looks like they\'re racing, but they still have cards to get rid of: keep your bomb until they\'re closer to going out.';
       const afterCost = handCost(removeCards(hand, b.c.cards)) + (myTeam === 'L' ? WINPLAN.hold : 0);
       if (b.c.type === 'jokerbomb') {
         // Save joker bombs: only for stopping someone who's making a move, or when the rest of the hand is strong.
-        const move = danger || racerHolds;
-        if (move) return { play: b.c, why: racingOnly ? 'An opponent looks like they\'re racing: this is what the joker bomb is for.' : 'An opponent is making a move: this is what the joker bomb is for.' };
+        if (danger && !racingOnly) return { play: b.c, why: 'An opponent is making a move: this is what the joker bomb is for.' };
         if (afterCost <= 1.5 - 0.5 * cautious || (race && afterCost <= 2 - cautious)) return { play: b.c, why: 'The rest of your hand is strong: joker bomb to take control and finish.' };
-        return { play: null, why: 'Save the joker bomb. Use it to stop someone making a move, or when the rest of your hand is strong.' };
+        return { play: null, why: raceSave || 'Save the joker bomb. Use it to stop someone making a move, or when the rest of your hand is strong.' };
       }
       if (race && afterCost <= (oppNoBomb ? 4 : 3.5) - 2 * cautious) return { play: b.c, why: `${raceWhy}: bomb to take control and run out your hand.` };
-      if (danger || afterCost <= 2.5 - 1.5 * cautious || (!holdBombs && !friendsAfter.length && ctx.counts[lastSeat] <= 6) || (!holdBombs && guard >= 1 && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[ctx.bidder] <= 8)) return { play: b.c, why: danger ? (racingOnly ? 'An opponent looks like they\'re racing: bomb to stop them.' : 'An opponent is nearly out: bomb to stop them.') : 'Bomb to take control and run out your hand.' };
-      return { play: null, why: 'Save your bomb for when an opponent is close to going out.' };
+      if ((danger && !racingOnly) || afterCost <= 2.5 - 1.5 * cautious || (!holdBombs && !friendsAfter.length && ctx.counts[lastSeat] <= 6) || (!holdBombs && guard >= 1 && ctx.teamOf(lastSeat) !== myTeam && ctx.counts[ctx.bidder] <= 8)) return { play: b.c, why: danger && !racingOnly ? 'An opponent is nearly out: bomb to stop them.' : 'Bomb to take control and run out your hand.' };
+      return { play: null, why: raceSave || 'Save your bomb for when an opponent is close to going out.' };
     }
     return { play: null, why: 'Pass.' };
+  }
+
+  // Why a follow that doesn't weaken the hand is fine. It isn't always "cards you would play anyway": it can take cards out of a
+  // made hand (3+ cards) and leave as many plays as before. Say which hand it breaks then.
+  function followWhy(hand, c) {
+    const pl = plan(hand);
+    if (plan(removeCards(hand, c.cards)).length < pl.length) return 'Beats it using cards you would play anyway.';
+    // Take the played ranks from the plan's loose cards first, then from its made hands.
+    const need = E.countMap(c.cards);
+    let broken = null;
+    for (const q of pl.slice().sort((a, b) => a.n - b.n)) {
+      let used = 0;
+      for (const x of q.cards) if (need[x.p] > 0) { need[x.p]--; used++; }
+      if (used && used < q.n) broken = q;
+    }
+    if (!broken) return 'Beats it, and the rest of your hand stays about as strong.';
+    const d = E.describe(broken);
+    return `Beats it. It breaks up your ${d.charAt(0).toLowerCase() + d.slice(1)}, but the rest of your hand stays about as strong.`;
   }
 
   // Part 20b finding 2 (Vincent): a low single or pair hardly ever beats anyone else's play, so it only gets out as a
