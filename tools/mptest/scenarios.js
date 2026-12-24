@@ -1236,4 +1236,39 @@ module.exports = [
     await b.ev(() => { document.getElementById('home').classList.add('hidden'); PlayMode.start(); });
     await t.waitFor(async () => { const r = await look(b); return r.dev && r.mini && r.bar && r.forced; }, 30000, 'they work in a bot game');
   }],
+  // ---- Vincent, 24 Dec: does a deal played again from an online game's replay count? It must not, anywhere. ----
+  ['🎮 a deal played again from an online game\'s replay, to the end and twice, counts in no scores (table or phone)', async t => {
+    const ps = await table(t, ['Ann', 'Ben']);
+    await startAll(t, ps);
+    await t.gameEnds(ps);
+    for (const p of ps) await p.auto(false);
+    await t.waitFor(async () => { const s = await db.get('scores'); return s && s.games && s.games.g1; }, 8000, 'game 1 is in the table scores');
+    const shared = async () => JSON.stringify([await db.get('scores'), await log(), await meta()]);
+    const own = p => p.ev(() => JSON.stringify(['botScores', 'botRounds', 'botMeta'].map(k => Store.get(k, null))));
+    const before = await shared(), mine = await Promise.all(ps.map(own));
+    // Finished practice game: its own results say so, and nothing was added.
+    const finished = (p, n) => t.waitFor(() => p.ev(() => /not counted/.test((document.querySelector('.modal .result-sub') || {}).textContent || '')), 120000, `${p.name}'s practice game ${n} ends, marked "not counted"`);
+    await Promise.all(ps.map(async p => { // the host (who writes the table scores) and a player
+      await p.ev(() => { Store.set('dev', true); Store.set('replayMode', 'full'); PlayMode.devRefresh(); });
+      await p.clickText('.modal button', /▶ Replay/);
+      await t.waitFor(() => p.ev(() => !!document.querySelector('#rpDealBtn')), 8000, 'full replay opens');
+      await p.ev(() => document.querySelector('#rpDealBtn').click());
+      await p.clickText('.modal button', /^Keep the bids$/);
+      await p.auto(true);
+      await finished(p, 1);
+      await p.auto(false);
+      await p.clickText('.modal button', /Same deal/);
+      await t.waitFor(() => p.ev(() => !document.querySelector('.modal .result-sub')), 8000, 'the same deal starts again');
+      await p.auto(true);
+      await finished(p, 2);
+      await p.auto(false);
+    }));
+    t.ok(await shared() === before, 'the table scores, log and game number are untouched');
+    for (const [i, p] of ps.entries()) t.ok(await own(p) === mine[i], `${p.name}'s own vs-bots scores are untouched`);
+    for (const p of ps) { await p.clickText('.modal button', /^Home$/); await t.waitFor(async () => await p.screen() === 'online', 8000, p.name + ' is back in the lobby'); }
+    // The next online game counts as usual: once.
+    await startAll(t, ps);
+    await t.gameEnds(ps); await t.logOk();
+    await t.waitFor(async () => Object.keys((await db.get('scores')).games).join() === 'g1,g2', 8000, 'only games 1 and 2 are in the table scores');
+  }],
 ];

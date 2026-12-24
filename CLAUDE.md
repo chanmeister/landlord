@@ -58,7 +58,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
   (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
   3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
-- Multiplayer: `tools/mptest/` (see its README): 64 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 66 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix,
   and after online.js changes also run `soak.js` (random play, 10+ min on 4 tables side by side).
 
@@ -649,6 +649,8 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (play.js: `running` && `net`, no replay open; `net` alone outlives the game). The saved setting stays, so they work in replays (full and summary), practice deals (🎮) and bot games;
   ⚙ Options says "Off during online games" instead of the switches. A forced Layout also goes back to Auto (`applyPrefs` in build/stop/summary open). `startNet` closes a summary
   replay left open when the next game starts. mptest 65.
+- Test only (Vincent: does 🎮 on the last online game's replay count towards the scores?): no, neither the table scores nor the phone's own (`g.practice`, and `playDeal` clears `net`).
+  mptest 66 plays it to the end twice on the host's and a player's phone and checks both.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
