@@ -83,9 +83,9 @@ const Online = (() => {
     const round = { no, set: setNo, bid: g.highBid || 2, dir: g.dir, first: ka(absOf(g.firstBidder)), win: g.winner != null ? (Game.team(g, g.winner) === 'L' ? 'L' : 'F') : null, sc: {}, big: g.bidder != null ? ka(absOf(g.bidder)) : null, small: g.partner != null ? ka(absOf(g.partner)) : null };
     for (let a = 0; a < 6; a++) round.sc[ka(a)] = (round.sc[ka(a)] || 0) + (g.scores[v(a)] || 0);
     const rows = [0, 1, 2, 3, 4, 5].map(a => ({ name: gm.names[a], bot: gm.kinds[a] === 'bot', pts: g.scores[v(a)] || 0 }));
-    return Net.txn(T + '/scores', cur => {
+    const save = tries => Net.txn(T + '/scores', cur => {
       cur = cur || {};
-      if (cur.game === no) return undefined; // already counted
+      if (cur.game === no || (cur.games && cur.games['g' + no])) return undefined; // already counted
       const p = { ...(cur.p || {}) }, last = {}, sets = { ...(cur.sets || {}) }, sp = { ...(sets[sk] || {}) };
       for (const r of rows) {
         const k = scoreKey(r.name, r.bot), o = p[k] || { name: r.name, bot: r.bot, pts: 0, games: 0 };
@@ -96,7 +96,12 @@ const Online = (() => {
       sets[sk] = sp;
       const games = { ...(cur.games || {}) }; games['g' + no] = round;
       return { game: no, p, last, sets, set: sk, games };
-    }).then(() => { if (scoresErr) { scoresErr = ''; render(); } }).catch(e => { console.error('scores', e); scoresErr = permErr(e) ? 'write' : ''; render(); });
+    }).then(() => { if (scoresErr) { scoresErr = ''; render(); } }).catch(e => {
+      // My connection dropped at that very moment: the transaction is lost, not queued. Try again (a game is only counted once) (v3.64).
+      if (!permErr(e) && tries > 0) { setTimeout(() => save(tries - 1), 1500); return; }
+      console.error('scores', e); scoresErr = permErr(e) && amHost() ? 'write' : ''; render();
+    });
+    return save(40);
   }
   // The scoreboard (lobby, and 🏆 at the table), laid out like Vincent's paper sheet (v3.31): a row per game with the direction
   // (CW/AC), the winning bid and which side won (L = landlords, F = farmers); then a column per player (people first, then bots)
@@ -152,9 +157,9 @@ const Online = (() => {
   }
   const hello = () => Net.presence(T + '/presence/' + uid, { name: myName() || 'Guest', ver: APP_VERSION, away: document.hidden || null }).catch(() => {});
   // Switching to another app isn't leaving: say so, so the host waits longer if this phone then loses touch.
-  document.addEventListener('visibilitychange', () => { if (opened && here && uid) Net.update(T + '/presence/' + uid, { away: document.hidden || null }).catch(() => {}); });
+  document.addEventListener('visibilitychange', () => { if (opened && here && uid) hello(); }); // the whole entry: with only `away` written, a phone whose entry had just gone looked like one on an old version
   function close() {
-    here = false; wantWatch = false;
+    here = false; wantWatch = false; callOffJoin();
     if (meta && meta.phase !== 'play') stand();
     else if (meta && gameInfo && gameInfo.no === meta.gameNo) { const s = gameInfo.uids.indexOf(uid); if (s >= 0 && !subs[s]) Net.set(T + '/subs/' + s, 'left').catch(() => {}); }
     handOff();
@@ -182,7 +187,7 @@ const Online = (() => {
   async function setName(nm) {
     nm = nm.trim().slice(0, 14);
     Store.set('myName', nm);
-    Net.set(T + '/presence/' + uid + '/name', nm || 'Guest');
+    hello();
     const s = seatOf(uid);
     if (s >= 0) Net.set(T + '/seats/' + s + '/name', nm || 'Guest');
   }
@@ -264,7 +269,7 @@ const Online = (() => {
     if (!running || !gm || !meta || meta.ended !== gm.no || $('#play').classList.contains('hidden')) return;
     toast('The game was ended');
     wantWatch = false; watchingNow = false;
-    PlayMode.stop(); waiters = []; gameOffs.forEach(f => f()); gameOffs = [];
+    dropTable();
     open();
   }
   // Start this phone's table again from the log (rejoin, or I became / stopped being the host).
@@ -287,7 +292,7 @@ const Online = (() => {
     if (running === x.no) PlayMode.seatsChanged();
     // The host kicked me mid-game (my seat is a bot's now): back to the lobby.
     if (running === x.no && !isHost && !watchingNow && uid && !x.uids.includes(uid) && !$('#play').classList.contains('hidden')) {
-      PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; open();
+      dropTable(); open();
       toast('The host took you off the table. A bot plays your hand for the rest of this game.', 6000);
     }
   }
@@ -296,7 +301,7 @@ const Online = (() => {
   let noHostSince = 0, adopting = false;
   // Every BEAT, write my presence again (same value, so nobody else is told) and wait for the server's answer. No answer = the
   // connection is dead even if the page hasn't noticed: my table would stand still while a bot plays my hand. Connect afresh (v3.62).
-  const BEAT = 10000, BEAT_WAIT = 8000;
+  const BEAT = (+new URLSearchParams(location.search).get('beat') || 10) * 1000, BEAT_WAIT = BEAT * 0.8; // ?beat=3 in tests
   let beatAt = 0, beating = false, lostToast = false;
   function heartbeat() {
     if (!here || !uid || document.hidden || beating || Date.now() - beatAt < BEAT) return;
@@ -320,14 +325,20 @@ const Online = (() => {
     if (here && conn && !presence[uid] && Date.now() - lastHello > 2000) { lastHello = Date.now(); hello(); }
     // A bot was put in for me while I was rejoining (the 'gone' arrived mid-join, when restart can't run): catch up now.
     if (!joining) { bumped(); hostChanged(); }
+    // The game I'm joining is over and the next one runs already, or my seat in it changed: start again with what is true now.
+    else if (gameInfo && gameInfo.no === meta.gameNo && gm && (running !== meta.gameNo || (watchingNow ? -1 : my) !== gameInfo.uids.indexOf(uid))) {
+      if (gameInfo.uids.includes(uid) || wantWatch) { callOffJoin(); running = 0; } else { dropTable(); open(); }
+    }
     heartbeat();
+    // Offline, I can't see who is here: judge nobody (and don't take over as host) until I'm connected again (v3.64).
+    if (!conn) { away = {}; seatAway = {}; hostAway = 0; emptySince = 0; noHostSince = 0; for (const u of Object.keys(lostAt)) delete lostAt[u]; return; }
     // Between games with no host at the table (they went Home, or closed the app): the first phone here quietly becomes
     // the host and stamps its version, so nobody is told to wait for a host who isn't there (v3.20).
     if (here && conn && meta.phase !== 'play' && meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
       if (!noHostSince) noHostSince = Date.now();
       else if (Date.now() - noHostSince > 3000 && !adopting) {
         adopting = true; const old = meta.hostUid;
-        Net.txn(T + '/meta', cur => cur && cur.hostUid === old && cur.phase !== 'play' ? { ...cur, hostUid: uid, appVersion: APP_VERSION } : undefined)
+        Net.txn(T + '/meta', cur => cur && cur.hostUid === old && cur.phase !== 'play' ? { ...cur, hostUid: uid, appVersion: APP_VERSION } : undefined, true)
           .catch(e => console.error('adopt', e)).then(() => { adopting = false; noHostSince = 0; });
       }
     } else noHostSince = 0;
@@ -343,9 +354,9 @@ const Online = (() => {
     const t = Date.now(), phase = meta.phase, gi = gameInfo, playing = phase === 'play' && gi && gi.no === meta.gameNo;
     for (const u of new Set([...Object.values(seats), ...((gi && gi.uids) || []).map(x => ({ uid: x }))].map(x => x.uid).filter(Boolean))) { if (presence[u]) delete lostAt[u]; else lostAt[u] = lostAt[u] || t; }
     // I'm still looking at the last game's table, but the next game runs without me (my seat went while I was out of touch).
-    if (here && conn && playing && gm && running && running !== gi.no && !joining && !wantWatch && !gi.uids.includes(uid) && !$('#play').classList.contains('hidden')) {
-      PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; watchingNow = false; open();
-      toast('The next game started without you. Tap Take this seat on a bot to play, or watch the game.', 8000);
+    if (here && conn && playing && gm && running && running !== gi.no && !joining && (meta.appVersion !== APP_VERSION || (!wantWatch && !gi.uids.includes(uid))) && !$('#play').classList.contains('hidden')) {
+      dropTable(); watchingNow = false; open();
+      toast(meta.appVersion !== APP_VERSION ? 'The next game runs on another version of the app: see below' : 'The next game started without you. Tap Take this seat on a bot to play, or watch the game.', 8000);
     }
     if (amHost() && playing) {
       for (let a = 0; a < 6; a++) {
@@ -413,11 +424,11 @@ const Online = (() => {
       if (!cur || cur.hostUid !== old) return undefined;
       ok = true;
       return { ...cur, hostUid: uid, appVersion: APP_VERSION, ...(cur.phase === 'play' ? { phase: 'over', ended: cur.gameNo } : {}) };
-    }).catch(e => { ok = false; console.error('takeTable', e); toast('Couldn\'t take over: ' + String(e && (e.code || e.message)).slice(0, 80), 6000); });
+    }, true).catch(e => { ok = false; console.error('takeTable', e); toast('Couldn\'t take over: ' + String(e && (e.code || e.message)).slice(0, 80), 6000); });
     if (ok) { Net.update(T, { subs: null, claims: null }).catch(() => {}); toast('You\'re the host now'); }
   }
   async function takeHost(old) {
-    await Net.txn(T + '/meta', cur => cur && cur.hostUid === old ? { ...cur, hostUid: uid } : undefined).catch(e => console.error('takeHost', e));
+    await Net.txn(T + '/meta', cur => cur && cur.hostUid === old ? { ...cur, hostUid: uid } : undefined, true).catch(e => console.error('takeHost', e));
   }
   // Host: give a claimed bot seat to the watcher who asked.
   let handing = {};
@@ -525,7 +536,7 @@ const Online = (() => {
   async function startGame() {
     const mine = seatOf(uid);
     if (!amHost() || mine < 0) return;
-    const old = Object.values(seats).filter(s => s.kind === 'human' && presence[s.uid] && presence[s.uid].ver !== APP_VERSION).map(s => s.name);
+    const old = Object.values(seats).filter(s => s.kind === 'human' && s.uid !== uid && presence[s.uid] && presence[s.uid].ver !== APP_VERSION).map(s => s.name);
     if (old.length) { toast(`${old.join(', ')} must close and reopen the app to update first`); return; }
     // Bots fill the empty seats: a random draw of the bots not already at the table.
     // A player who has gone (closed the app) for longer than the grace loses their seat: a bot gets it. One who only just
@@ -560,13 +571,19 @@ const Online = (() => {
       // The server refused it (Firebase showed it here first, so this phone may already be at the table): back to the lobby.
       console.error('startGame', e);
       const denied = /permission/i.test(String(e && (e.code || e.message)));
+      if (denied && !amHost()) { toast('Your connection dropped, so someone else is the host now', 6000); if (running === no) { dropTable(); hostG = null; open(); } return; }
       toast(denied ? 'The server refused to start the game (permission denied): check that the latest database rules are published' : 'Couldn\'t start the game: ' + String(e && (e.code || e.message)).slice(0, 80), 8000);
-      if (running === no) { PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; hostG = null; open(); }
+      if (running === no) { dropTable(); hostG = null; open(); }
     });
   }
 
   /* ---------- Every seated phone: join the running game ---------- */
   // Join (or rejoin) the running game I have a seat in. Not after leaving it on purpose, unless asked (force).
+  // Take this phone away from its table. A join still on its way is called off: its waits were thrown away with the table, so it
+  // could never finish, and `joining` would keep this phone out of every later game (v3.64).
+  let joinNo = 0;
+  const callOffJoin = () => { joinNo++; joining = false; };
+  function dropTable() { callOffJoin(); PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; }
   async function maybeJoin(force) {
     const gi = gameInfo;
     if (!gi || !meta || meta.phase !== 'play' || gi.no !== meta.gameNo || joining) return;
@@ -577,6 +594,7 @@ const Online = (() => {
     if (!w && subs[s] === 'left' && !force) { render(); return; }
     if (meta.appVersion !== APP_VERSION) { render(); return; }
     running = gi.no; joining = true; myClaim = -1;
+    const mine = ++joinNo, off = () => mine !== joinNo; // off = called off, or another join has started since
     // Freeze the table on show: if it went on playing while this one loads, it would take moves from the new game's log and
     // the new table would start out of step (v3.62).
     PlayMode.stop();
@@ -600,12 +618,16 @@ const Online = (() => {
     }
     else if (!w) gameOffs.push(keep(T + '/priv/' + my, x => { priv = x; poke(); }));
     if (!w && subs[s]) await Net.remove(T + '/subs/' + s).catch(() => {}); // I'm back: no bot for me
+    if (off()) return;
     await until(() => logLoaded || undefined);
+    if (off()) return;
     let g;
     if (isHost && hostG && hostG.no === gi.no) g = hostG;
     else if (isHost) { // I took over as host: the whole deal is in secret
       let sec = null;
-      for (let k = 0; k < 10 && !sec; k++) { sec = await Net.get(T + '/secret').catch(() => null); if (!sec) await new Promise(r => setTimeout(r, 1000)); }
+      for (let k = 0; k < 10 && !sec && amHost() && !off(); k++) { sec = await Net.get(T + '/secret').catch(() => null); if (!sec) await new Promise(r => setTimeout(r, 1000)); }
+      if (off()) return;
+      if (!amHost()) { running = 0; return; } // somebody else is the host after all: watch() joins again as a player
       if (!sec || sec.no !== gi.no) throw new Error('no secret for game ' + gi.no);
       g = Game.create({ dir: gi.dir, firstBidder: v(gi.fb) });
       g.hands = [0, 1, 2, 3, 4, 5].map(k => Engine.sortCards(sec.hands[ab(k)].map(card)));
@@ -614,6 +636,7 @@ const Online = (() => {
     }
     else {
       const p = w ? null : await until(() => priv && priv.no === gi.no ? priv : undefined);
+      if (off()) return;
       g = Game.create({ dir: gi.dir, firstBidder: v(gi.fb) });
       g.hands = [0, 1, 2, 3, 4, 5].map(k => k || w ? ph(17) : Engine.sortCards(p.hand.map(card)));
       g.initialHands = g.hands.map(x => x.slice());
@@ -626,7 +649,8 @@ const Online = (() => {
     $('#online').classList.add('hidden');
     document.querySelectorAll('.modal-bg').forEach(e => e.remove());
     PlayMode.startNet({ g, names, bots, net: api, gameNo: gi.no });
-    } catch (e) { running = 0; throw e; } finally { joining = false; }
+    } catch (e) { if (off()) return; running = 0; throw e; } finally { if (!off()) joining = false; }
+    ended(); // called off while I was joining
   }
   // A move I sent came back in the log as something else (a bot played for me while I was away): catch up again.
   function checkSent() {
@@ -724,7 +748,7 @@ const Online = (() => {
     // Back to the lobby in the middle of a game: a bot plays for me until I come back (↩ Back to the game).
     lobby() {
       const leaving = !watchingNow && meta && meta.phase === 'play' && gm && gm.no === meta.gameNo;
-      wantWatch = false; watchingNow = false;
+      wantWatch = false; watchingNow = false; callOffJoin();
       running = 0; // not at the table any more: taking a seat again joins afresh (and a host change doesn't pull me back in)
       if (leaving) { Net.set(T + '/subs/' + my, 'left').catch(() => {}); handOff(); }
       open();

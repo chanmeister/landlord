@@ -5,7 +5,7 @@ const path = require('path');
 const http = require('http');
 const { chromium } = require('playwright');
 
-const ROOT = path.resolve(__dirname, '../..');
+const ROOT = process.env.MP_ROOT || path.resolve(__dirname, '../..'); // MP_ROOT = test another copy of the app (e.g. an older version)
 const DB = 'http://127.0.0.1:9000';
 const NS = process.env.MP_NS || 'demo-landlord'; // another namespace = a separate table, so runs can go side by side
 const SDK_DIR = process.env.FIREBASE_SDK || path.join(__dirname, 'node_modules/firebase');
@@ -69,6 +69,11 @@ const INIT = () => {
     if (document.querySelector('.modal-bg')) return; // a dialog is open (the test is using it)
     const play = document.getElementById('play');
     if (!play || play.classList.contains('hidden')) return;
+    if (a.hold) { // hold = make no choices (the game waits at my turn), but do pick up middle cards already mine
+      const pk = [...document.querySelectorAll('.panel button')].find(b => vis(b) && /^Pick up all/.test(b.textContent.trim()));
+      if (pk) { last = Date.now(); pk.click(); }
+      return;
+    }
     const bids = [...document.querySelectorAll('.bidbtn')].filter(vis);
     if (bids.length) {
       const nums = bids.filter(b => /^\d$/.test(b.textContent.trim()));
@@ -100,7 +105,7 @@ const INIT = () => {
 class Phone {
   constructor(t, name, o = {}) { this.t = t; this.name = name; this.o = o; this.errors = []; }
   get url() {
-    const q = new URLSearchParams({ emu: '1', grace: String(this.o.grace || this.t.grace), away: String(this.o.away || this.t.away) });
+    const q = new URLSearchParams({ emu: '1', grace: String(this.o.grace || this.t.grace), away: String(this.o.away || this.t.away), ...(this.o.beat ? { beat: String(this.o.beat) } : {}) });
     return `${this.t.base}/index.html?${q}`;
   }
   async open() {
@@ -115,9 +120,14 @@ class Phone {
         route.fulfill({ status: 200, contentType: 'text/javascript', headers: CORS, body: fs.readFileSync(path.join(SDK_DIR, f), 'utf8').replace(/https:\/\/www\.gstatic\.com\/firebasejs\/[^/]+\//g, 'https://www.gstatic.com/firebasejs/local/') });
       });
       // OL_DEBUG=1: expose online.js internals as window.__ol() for debugging a stall (not used by the scenarios)
-      if (process.env.OL_DEBUG) await this.ctx.route(/\/js\/online\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/online.js'), 'utf8').replace(/\n  return \{ open, api \};/, "\n  window.__ol = () => ({ n, isHost, my, running, joining, logLen: log.length, actions, subs, waiters: waiters.map(w => String(w.test).slice(0, 120)), hostG: hostG && { phase: hostG.phase, turn: hostG.turn, no: hostG.no } });\n  return { open, api };") }));
+      if (process.env.OL_DEBUG || this.o.deadSockets) await this.ctx.route(/\/js\/online\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/online.js'), 'utf8').replace(/\n  return \{ open, api \};/, "\n  window.__gm = () => gm; window.__pres = () => presence;\n  window.__ol = () => ({ n, isHost, my, running, joining, logLen: log.length, actions, subs, waiters: waiters.map(w => String(w.test).slice(0, 120)), no: gm && gm.no, watching: watchingNow, hostG: hostG && { phase: hostG.phase, turn: hostG.turn, no: hostG.no } });\n  return { open, api };") }));
+      // deadSockets phones use WebSockets only (Firebase falls back to long polling after a failed socket, which can't be cut here)
+      if (this.o.deadSockets) {
+        await this.ctx.route(/:9000\/\.lp/, route => route.abort());
+        await this.ctx.addInitScript(() => { const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (!/previous_websocket_failure/.test(k)) set.call(this, k, v); }; });
+      }
       // deadSockets: killSockets() ends this phone's database connections on the server's side only; its page isn't told
-      if (this.o.deadSockets) { this.socks = []; await this.ctx.routeWebSocket(/:9000\//, ws => { const srv = ws.connectToServer(), k = { srv, dead: false }; this.socks.push(k); ws.onMessage(m => { if (!k.dead) srv.send(m); }); srv.onMessage(m => { if (!k.dead) ws.send(m); }); srv.onClose((c, r) => { if (!k.dead) ws.close({ code: 1000 }); }); ws.onClose(() => { if (!k.dead) srv.close({ code: 1000 }); }); }); }
+      if (this.o.deadSockets) { this.socks = []; await this.ctx.routeWebSocket(/:9000\//, ws => { if (this.down) { ws.close({ code: 1000 }); return; } const srv = ws.connectToServer(), k = { srv, ws, dead: false }; this.socks.push(k); ws.onMessage(m => { if (!k.dead) srv.send(m); }); srv.onMessage(m => { if (!k.dead) ws.send(m); }); srv.onClose((c, r) => { if (!k.dead) ws.close({ code: 1000 }); }); ws.onClose(() => { if (!k.dead) srv.close({ code: 1000 }); }); }); }
       if (NS !== 'demo-landlord') await this.ctx.route(/\/js\/net\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/net.js'), 'utf8').replace('?ns=demo-landlord', '?ns=' + NS) }));
       // A phone on another app version (this.o.ver, can change between page loads)
       await this.ctx.route(/\/js\/app\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8').replace(/APP_VERSION = '[^']+'/, m => this.o.ver ? `APP_VERSION = '${this.o.ver}'` : m) }));
@@ -160,6 +170,12 @@ class Phone {
   async toasts() { return this.ev(() => window.__toasts.slice()); }
   async offline(on) { await this.ctx.setOffline(on); }
   async killSockets() { for (const k of this.socks) { k.dead = true; await k.srv.close({ code: 1000 }).catch(() => {}); } }
+  // Cut (or restore) a deadSockets phone's connections so that its page notices, unlike killSockets
+  async cut(on) {
+    this.down = on;
+    if (on) for (const k of this.socks.splice(0)) { if (k.dead) continue; k.dead = true; k.srv.close({ code: 1000 }).catch(() => {}); k.ws.close({ code: 1000 }).catch(() => {}); }
+    if (this.page) await this.ev(on => window.dispatchEvent(new Event(on ? 'offline' : 'online')), on);
+  }
   async hide(on) { await this.ev(h => window.__hide(h), on); }
   async closePage() { if (this.page) { await this.collect(); await this.page.close(); this.page = null; } }
   async reopen() { await this.closePage(); await this.open(); }
@@ -204,4 +220,6 @@ class T {
   errors() { return this.phones.flatMap(p => p.errors.map(e => `${p.name}: ${e}`)); }
 }
 
-module.exports = { T, Phone, db, serve, emulatorsUp, sleep, APP_VERSION, chromium, ROOT };
+// Console noise that is expected when a phone goes offline or a rules test is refused.
+const BENIGN = /permission_denied|PERMISSION_DENIED|ERR_INTERNET_DISCONNECTED|net::ERR_|WebSocket|Failed to load resource|Client is offline|Permissions policy violation: unload/i;
+module.exports = { BENIGN, T, Phone, db, serve, emulatorsUp, sleep, APP_VERSION, chromium, ROOT };

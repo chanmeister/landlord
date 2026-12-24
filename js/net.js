@@ -48,7 +48,8 @@ const Net = (() => {
   // onErr(e) runs if the server refuses or cancels the listener (e.g. permission denied); it is then stopped.
   const on = (p, cb, onErr) => fb.onValue(r(p), s => cb(s.val()), e => { console.warn('listen', p, e && e.code); onErr && onErr(e); });
   // Atomic read-modify-write: fn(current) returns the new value, or undefined to leave it. Resolves to {committed, value}.
-  const txn = async (p, fn) => { const t = await fb.runTransaction(r(p), fn); return { committed: t.committed, value: t.snapshot.val() }; };
+  // wait: this phone doesn't see the new value until the server has agreed to it.
+  const txn = async (p, fn, wait) => { const t = await fb.runTransaction(r(p), fn, { applyLocally: !wait }); return { committed: t.committed, value: t.snapshot.val() }; };
   // Written now and removed by the server when this device's connection drops.
   async function presence(p, v) { await fb.onDisconnect(r(p)).remove(); await set(p, v); }
   // true/false whenever this device's connection to the database comes and goes

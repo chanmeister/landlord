@@ -58,8 +58,9 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
   (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
   3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
-- Multiplayer: `tools/mptest/` (see its README): 59 scenarios with real browser phones on the Firebase emulators, rules loaded.
-  `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
+- Multiplayer: `tools/mptest/` (see its README): 64 scenarios with real browser phones on the Firebase emulators, rules loaded.
+  `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix,
+  and after online.js changes also run `soak.js` (random play, 10+ min on 4 tables side by side).
 
 ## Log
 - v1.80–v1.82 (part 14): bots Mandy, Nick, Alice; 5 of 8 drawn each game; scores keep running for everyone; level names; level 0/10 bidding.
@@ -629,6 +630,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   isn't in that game's code; the closest was Maz's A A on May's Q Q. Farmers leave a teammate's pair of Qs or higher alone (raise, free shed, look-ahead) and never spend a pair of
   2s on a teammate's trick unless it's a sure finish. tools/ab.js look-ahead off, 1466 deals, each change alone (gained/lost): SPLIT landlords 43/28, farmers 31/20; JBLEAD 1/0, 2/0;
   MATEPAIR farmers 36/19 (z 2.3). All three with look-ahead ON, 1471 deals: landlords 38/25 (+0.9%, z 1.6), farmers 55/34 (+1.4%, z 2.2), 0 errors. 5 cases (41 pass).
+- v3.64 (Vincent: "add more tests please"): `tools/mptest/soak.js` = random play: 3-4 phones, game after game, with random drops, dead sockets, locked phones, app
+  switches, reloads, leaving, watching, slow phones, kicks, and Next game pressed in the middle of it. After each burst every phone must agree with the database
+  (game, move, seat, host, names, card counts, result, table scores) within 60 s, else it prints the seed, trace and each phone's state. On v3.61 it finds the
+  24 Dec bug within minutes. Bugs it found, all fixed in online.js: (1) an offline phone took over as host on its own screen or ended the game for itself:
+  `watch()` judges nobody while `!conn`, and takeovers use `Net.txn(..., wait = true)` (applyLocally false). (2) visibilitychange wrote only `away`, so a presence that had
+  just gone came back without `ver` ("must close and reopen the app to update"): now `hello()`. (3) `joining` stayed true for ever when a table was dropped
+  or the next game began mid-join: `dropTable()`, `callOffJoin()`, and `off()` checks after each await in `maybeJoin`. (4) the scores transaction is lost, not queued, when
+  the host drops at the game's end: `addScores` retries, and counts a game once by `games.gN`. `?beat=` = heartbeat seconds in tests. (5) a player who was away while the host updated and
+  started the next game is taken to the lobby (Update now), not left on the old results. mptest 60-64.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

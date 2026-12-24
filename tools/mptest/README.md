@@ -30,6 +30,13 @@ node tools/mptest/run.js 13 --headed             # watch it
 Side by side (own table each): `MP_NS=demo-ll-1 PORT=8861 node tools/mptest/run.js 1 6 11 …` in one shell, `MP_NS=demo-ll-2 PORT=8862 …` in the next;
 5 at a time does all of them in ~8 min. `OL_DEBUG=1` prints each phone's sync state when a scenario fails.
 
+## Random play (soak.js)
+
+`NO_PROXY='*' MP_NS=demo-u1 PORT=8931 node tools/mptest/soak.js --minutes 10 --phones 3 [--seed N] [--trace]`, several side by side with their own
+`MP_NS` and `PORT`. Phones play on while random things go wrong, then all must agree with the database. A failure prints its seed, the last
+faults and each phone's state. The same seed gives the same faults, though not to the millisecond, so a rerun may need a few tries: turn what it
+found into a scenario. `MP_ROOT=/path/to/older/copy` tests another copy of the app (soak.js and run.js).
+
 ## How it works
 
 - `lib.js`: `T` (one scenario: phones, `waitFor`, `ok`, `gameEnds` = every phone shows the same result, `logOk`),

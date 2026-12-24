@@ -44,6 +44,7 @@ async function startViewedBy(t, ps, who) {
     if (await viewSeat() === await seatOf(who)) return;
     await ps[0].auto(false); await ps[0].leaveGame('End');
     await t.waitFor(async () => (await meta()).phase !== 'play', 8000, 'game ended');
+    await db.patch('meta', { set: null }); // a new set, so the next start shuffles again
     await t.waitFor(async () => (await Promise.all(ps.map(p => p.screen()))).every(s => s === 'online'), 10000, 'everyone in the lobby');
   }
   throw new Error(who.name + ' never got the first human seat');
@@ -1019,17 +1020,17 @@ module.exports = [
 
   /* ---------- A phone out of touch just as the next game starts (Vincent, 24 Dec) ---------- */
   ['a player who drops for a moment as a new set starts keeps their seat', async t => {
-    const o = { grace: 20, away: 60 }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a, b] = ps, ub = await b.uid();
+    const o = { grace: 20, away: 60, deadSockets: true }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a, b] = ps, ub = await b.uid();
     await startAll(t, ps); await t.gameEnds(ps);
     await db.patch('meta', { gameNo: 3, set: { no: 1, start: 1 } }); // as if game 3 of the set just ended: the next one shuffles the seats
-    await b.hide(true); await b.offline(true); // the phone locks
+    await b.hide(true); await b.cut(true); // the phone locks
     await t.waitFor(async () => !(await db.get('presence/' + ub)), 15000, "Ben's presence goes");
     await a.clickText('.modal button', /^Next game$/);
     await t.waitFor(async () => (await game()).no === 4, 10000, 'the next set starts');
     t.ok((await meta()).set.no === 2, 'a new set');
     t.ok(await seatOf(b) >= 0, 'Ben still has a seat: ' + JSON.stringify((await game()).names));
     await t.waitFor(async () => (await a.seatNames()).includes('Ben'), 15000, 'Ann sees Ben');
-    await b.offline(false); await b.hide(false);
+    await b.cut(false); await b.hide(false);
     await t.waitFor(async () => b.atTable().then(async x => x && (await b.seatNames()).includes('Ann') && !(await b.result())), 20000, 'Ben is at the new game');
     t.ok(!(await db.get('subs')), 'no bot stood in');
     await t.gameEnds(ps); await t.logOk();
@@ -1121,5 +1122,71 @@ module.exports = [
     await a.clickText('.modal button', /^Next game$/);
     await t.waitFor(async () => (await game()).no === 2, 10000, 'game 2 starts');
     await t.gameEnds(ps, 100000); await t.logOk();
+  }],
+
+  /* ---------- Found by the random play test (soak.js), fixed in v3.64 ---------- */
+  ['a phone that is offline never thinks it became the host', async t => {
+    const o = { deadSockets: true }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a, b] = ps, ua = await a.uid();
+    await startAll(t, ps); await waitLog(t, 8);
+    await a.cut(true); // the host drops: Ben sees that, then drops too, and Ann is back before he is
+    await b.waitFor(() => b.ev(u => !window.__pres()[u], ua), 10000, 'Ben sees Ann gone');
+    await b.cut(true);
+    await a.cut(false); await sleep(7000);
+    t.ok(!(await b.toasts()).some(x => /You are now the host/.test(x)), 'Ben, offline, does not take over: ' + JSON.stringify(await b.toasts()));
+    await b.cut(false);
+    await t.gameEnds(ps); await t.logOk();
+  }],
+
+  ["the host's phone wakes up and starts the next game at once: not told to update", async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a] = ps, ua = await a.uid();
+    await startAll(t, ps); await t.gameEnds(ps);
+    await db.set('presence/' + ua, null); await a.hide(true); await a.hide(false); // the entry went while the phone slept
+    await t.waitFor(async () => !!(await db.get('presence/' + ua)), 5000, "Ann's entry is back");
+    t.ok((await db.get('presence/' + ua)).ver === APP_VERSION, 'whole, with her version: ' + JSON.stringify(await db.get('presence/' + ua)));
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 5000, 'game 2 starts');
+    t.ok(!(await a.toasts()).some(x => /to update first/.test(x)), 'no update message');
+    await t.gameEnds(ps);
+  }],
+
+  ['a join that can no longer finish is given up: the player gets into the next game', async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps;
+    await startAll(t, ps); await t.gameEnds(ps);
+    // game 2 starts, but Ben's hand is gone before his phone could read it, so his join waits for ever
+    await b.ev(() => { const on = Net.on; Net.on = (p, cb, e) => /\/priv\//.test(p) && !window.__hands ? () => {} : on(p, cb, e); });
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 5000, 'game 2 starts');
+    await sleep(2000);
+    await b.ev(() => { window.__hands = true; });
+    await a.auto(false); await a.leaveGame('End');
+    await t.waitFor(async () => (await meta()).phase === 'over', 8000, 'game 2 ended');
+    await a.auto(true); await a.start();
+    await t.waitFor(async () => (await game()).no === 3, 8000, 'game 3 starts');
+    await t.waitFor(async () => (await b.seatNames()).includes('Ann') && await b.atTable(), 15000, 'Ben is at the table');
+    await t.gameEnds(ps); await t.logOk();
+  }],
+
+  ["the host's connection drops as the game ends: its points still reach the table scores, once", async t => {
+    const o = { deadSockets: true }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a] = ps;
+    await a.ev(() => { const x = Net.txn; Net.txn = (p, f, w) => /scores/.test(p) && !window.__cut ? (window.__cut = true, Promise.reject(new Error('disconnect'))) : x(p, f, w); }); // what Firebase does to a transaction cut off by a drop
+    await startAll(t, ps); await t.gameEnds(ps);
+    t.ok(await a.ev(() => window.__cut), 'the first try was cut off');
+    await t.waitFor(async () => ((await db.get('scores')) || {}).game === 1, 8000, 'game 1 is in the scores');
+    await sleep(2500);
+    const sc = await db.get('scores');
+    t.ok(Object.values(sc.p).every(x => x.games === 1), 'counted once: ' + JSON.stringify(sc.p));
+  }],
+
+  ['the host updates while a player is away and starts the next game: the player is shown the update, not left on the old results', async t => {
+    const o = { deadSockets: true }, ps = await table(t, ['Ann', 'Ben'], { Ann: { away: 40, grace: 40 }, Ben: o }), [a, b] = ps, ub = await b.uid();
+    await startAll(t, ps); await t.gameEnds(ps);
+    await b.cut(true);
+    await t.waitFor(async () => !(await db.get('presence/' + ub)), 10000, 'Ben is gone');
+    a.o.ver = '99.00'; await a.reopen(); await a.auto(true);
+    await a.start();
+    await t.waitFor(async () => (await game()).no === 2, 8000, 'game 2 starts');
+    t.ok(await seatOf(b) >= 0, 'Ben still has his seat');
+    await b.cut(false);
+    await t.waitFor(async () => await b.screen() === 'online' && /Update now/.test(await b.lobbyText()), 15000, 'Ben sees Update now');
   }],
 ];

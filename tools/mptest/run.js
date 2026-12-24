@@ -4,8 +4,6 @@
 const L = require('./lib');
 const SCEN = require('./scenarios');
 
-// Console noise that is expected when a phone goes offline or a rules test is refused.
-const BENIGN = /permission_denied|PERMISSION_DENIED|ERR_INTERNET_DISCONNECTED|net::ERR_|WebSocket|Failed to load resource|Client is offline|Permissions policy violation: unload/i;
 
 (async () => {
   const args = process.argv.slice(2), words = args.filter(a => !a.startsWith('--'));
@@ -21,7 +19,7 @@ const BENIGN = /permission_denied|PERMISSION_DENIED|ERR_INTERNET_DISCONNECTED|ne
     const t = new L.T({ browser, base: `http://127.0.0.1:${srv.address().port}` });
     const t0 = Date.now(); let err = null;
     try { await s.fn(t); for (const p of t.phones) await p.collect(); } catch (e) { err = e; }
-    const bad = t.errors().filter(e => !BENIGN.test(e));
+    const bad = t.errors().filter(e => !L.BENIGN.test(e));
     if (!err && bad.length) err = new Error('errors on the phones:\n    ' + bad.slice(0, 8).join('\n    '));
     const sec = ((Date.now() - t0) / 1000).toFixed(0);
     if (err) {
