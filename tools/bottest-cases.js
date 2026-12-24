@@ -172,5 +172,13 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     { name: 'g70 #55 Maz keeps the 55 that makes her full house', ctx: () => fromCode(R + '2026-12-23-g70-p69-mga93.txt', 55),
       expect: { type: 'single', not: ['5', '8'] } },
     { name: 'g70 #7 Maz may still lead a low single', ctx: () => fromCode(R + '2026-12-23-g70-p69-mga93.txt', 7), expect: { n: 1, maxRank: '6' } },
+    // ---- v3.63 (bug report g9): Mandy played 10 10 out of 10 10 10 10 on Maz's 9 9: it can't hold, and it costs the bomb.
+    { name: 'g9 #95 Mandy keeps her four 10s whole', ctx: () => fromCode(R + '2026-12-23-g9-p119-rth1k.txt', 95), expect: { play: 'pass' } },
+    { name: 'g9 #95 Mandy keeps her four 10s whole (look-ahead)', lookAhead: true, ctx: () => fromCode(R + '2026-12-23-g9-p119-rth1k.txt', 95), expect: { not: ['10 10'] } },
+    // ---- v3.63 (bug report g75): Chucky led a black joker bomb with AAA 10 10 left and lost it to a red joker bomb.
+    { name: 'g75 #42 Chucky leads the full house, not the black joker bomb', ctx: () => fromCode(R + '2026-12-24-g75-p0-tf81o.txt', 42), expect: { type: 'fullhouse' } },
+    { name: 'g75 #42 Chucky leads the full house (look-ahead)', lookAhead: true, ctx: () => fromCode(R + '2026-12-24-g75-p0-tf81o.txt', 42), expect: { type: 'fullhouse' } },
+    // ... and Maz (farmer) put A A on teammate May's Q Q "so the bidder can't follow cheaply".
+    { name: 'g75 #53 Maz leaves May\'s Q Q alone', ctx: () => fromCode(R + '2026-12-24-g75-p0-tf81o.txt', 53), expect: { play: 'pass' } },
   ];
 };

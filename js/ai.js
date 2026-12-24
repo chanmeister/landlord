@@ -442,6 +442,10 @@ const AI = (() => {
   // chance a teammate still takes the trick). TWO: two long hands left, highest risk to lead one and go out with the other.
   // KEEP: look-ahead doesn't swap a spare card for a bomb.
   const SAVE = { on: true, cover: 0.5, min: 10 }, TWO = { on: true, risk: 0.4 }, KEEP = { on: true };
+  // v3.63 (bug reports g9, g75). SPLIT: never break a 4+ of a kind for a single/pair/triple that opponents still to act can beat with a chance
+  // above hold + aggr x aggr. JBLEAD: don't lead a bomb a bigger one can beat while the rest of the hand can go first.
+  // MATEPAIR: a farmer leaves a teammate's pair of `top` or higher alone, and never puts a pair of 2s on any teammate's pair.
+  const SPLIT = { on: true, hold: 0.15, aggr: 0.05 }, JBLEAD = { on: true }, MATEPAIR = { on: true, top: 12 };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -497,7 +501,7 @@ const AI = (() => {
     // undervalue a teammate who bid big or kept winners. Only look at taking over if it leaves me closer to
     // going out than the teammate, or I can then finish for sure. (The rules' own choice is still weighed.)
     const mateTrick = ctx.target && ctx.lastSeat != null && ctx.teamOf(ctx.lastSeat) === ctx.teamOf(me);
-    const takeOk = c => { if (!mateTrick) return true; const rest = removeCards(ctx.hand, c.cards); return rest.length < counts[ctx.lastSeat] || sureFinish(rest); };
+    const takeOk = c => { if (!mateTrick) return true; const rest = removeCards(ctx.hand, c.cards); return sureFinish(rest) || (rest.length < counts[ctx.lastSeat] && !(MATEPAIR.on && ctx.teamOf(me) === 'T' && c.type === 'pair' && (c.key[0] >= 15 || ctx.target.key[0] >= MATEPAIR.top))); };
     for (const x of (scored || []).filter(x => !E.isBomb(x.c) && takeOk(x.c)).slice(0, 4)) add(x.c);
     // Bombing a teammate's trick (part 16): only with near-certainty of finishing. The bomb must take me out,
     // or everything left must be sure winners apart from the last play (which goes out). Otherwise the
@@ -791,7 +795,8 @@ const AI = (() => {
       const pb = (E.isBomb(c) ? 0 : bombOutChance(ctx.counts[seat])) * (pw ? 0.6 : 1) * 0.7;
       return 1 - (1 - fc) * (1 - pb);
     };
-    const followChance = (c, seats, N = 120) => {
+    // With bombs = true: chance that one of them holds a bomb that beats c.
+    const followChance = (c, seats, N = 120, bombs = false) => {
       const pool = []; for (const p of E.ALL_POWERS) for (let i = 0; i < unseen(p); i++) pool.push(p);
       const need = seats.reduce((a, s) => a + ctx.counts[s], 0);
       if (!need || pool.length < need) return 0.5;
@@ -803,7 +808,7 @@ const AI = (() => {
         let k = 0;
         for (const s of seats) {
           const h = pool.slice(k, k + ctx.counts[s]).map((p, i) => ({ p, id: 'f' + i, suit: '' })); k += ctx.counts[s];
-          if (E.allPlays(h, c, { allKickers: false }).some(x => !E.isBomb(x))) { hit++; break; }
+          if (E.allPlays(h, c, { allKickers: false }).some(x => E.isBomb(x) === bombs)) { hit++; break; }
         }
       }
       return hit / N;
@@ -910,6 +915,28 @@ const AI = (() => {
     // win immediately
     const out = cands.find(c => c.n === hand.length);
     if (out) return { play: out, why: 'Plays out your last cards to win.' };
+
+    // Bug report g9 (Vincent): Mandy played 10 10 out of 10 10 10 10 on a pair of 9s "to stop the landlords taking the lead". A pair of
+    // 10s hardly ever holds, and it cost her the bomb and left another 10 10 to shed. Only break a bomb for a small play that very likely
+    // holds the trick, or that leaves one play.
+    let splitCut = false;
+    if (SPLIT.on) {
+      const own = {}; for (const x of hand) if (x.p < 16) own[x.p] = (own[x.p] || 0) + 1;
+      const splits = c => !E.isBomb(c) && c.n <= 3 && c.cards.some(x => own[x.p] >= 4 && own[x.p] - c.cards.filter(y => y.p === x.p).length < 4);
+      const lateOpps = ctx.order.filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
+      const kept = cands.filter(c => !splits(c) || plan(removeCards(hand, c.cards)).length <= 1 || followChance(c, lateOpps, 80) <= SPLIT.hold + SPLIT.aggr * aggr);
+      if (kept.length || target) { splitCut = kept.length < cands.length; cands = kept; }
+    }
+    // Bug report g75 (Vincent): Chucky led his black joker bomb with AAA 10 10 left ("lead the strong one"), and a red joker bomb beat
+    // it. Lead the other play first: if anyone beats it, the bomb takes the trick and he's out; if nobody does, he's out as well.
+    // Leading the bomb first is only better when nothing can beat it, or an opponent would more likely go out on the other play.
+    const bombBeaten = b => followChance(b, opponents.filter(s => ctx.counts[s] > 0), 120, true);
+    const finishOver = c => opponents.filter(s => ctx.counts[s] > 0).reduce((t, s) => t + finishProb(c, s), 0);
+    if (JBLEAD.on && !target) {
+      const pl = plan(hand), weak = c => c.type === 'jokerbomb' && c.key[0] < 1 && bombBeaten(c) > 0;
+      const jb = cands.find(weak), other = pl.length === 2 && pl.find(c => c.type !== 'jokerbomb');
+      if (jb && !(other && finishOver(other) > bombBeaten(jb))) { const kept = cands.filter(c => !weak(c)); if (kept.length) cands = kept; }
+    }
 
     const baseCost = handCost(hand);
     // Lead budget (Vincent, part 20b finding 3): low cards can hardly ever beat anything, so each needs a lead of its own.
@@ -1089,6 +1116,11 @@ const AI = (() => {
       const pl = plan(hand);
       if (pl.length === 2) {
         const strong = pl.find(c => E.isBomb(c) || c.key[0] >= 15);
+        const other = pl.find(c => c !== strong);
+        if (JBLEAD.on && strong && E.isBomb(strong) && !E.isBomb(other)) {
+          const beaten = bombBeaten(strong);
+          if (beaten > 0 && finishOver(other) <= beaten) return { play: other, why: `Two plays left: lead your ${lc(E.describe(other))} and keep your ${lc(E.describe(strong))}. If anyone beats it, bomb and you're out; led first, the bomb could be beaten by a bigger one.` };
+        }
         if (strong) return { play: strong, why: 'Two plays left: lead the strong one, then go out.' };
       }
       // Bug report g70 (Vincent): May held 3 777 10 10 JJJJ and led 777 alone, to keep a 5-card farmer from finishing on
@@ -1297,6 +1329,9 @@ const AI = (() => {
     // Helper: a landlord holds the trick. Take it back (high if needed) so the tenants get the lead and I can
     // feed the runner, rather than leaving it to teammates after me.
     if (helper && HELP.block && !partnerLeads && guard < 1) guard = 1;
+    // Bug report g75 (Vincent): Maz put A A on May's Q Q. A high pair is hard enough to beat: farmers don't need to beat each other's,
+    // and a pair of 2s is never worth spending on one.
+    const strongPair = MATEPAIR.on && target.type === 'pair' && target.key[0] >= MATEPAIR.top;
     if (partnerLeads && guard && ctx.counts[lastSeat] > 1) {
       // teammate played low and the landlord is next: raise it so they can't shed cheaply
       const tgtTop = target.key ? target.key[0] : 0;
@@ -1307,8 +1342,8 @@ const AI = (() => {
       const before = ctx.order.slice(0, Math.max(0, ctx.order.indexOf(lastSeat))).filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
       if (mateRun && !E.isBomb(target)) return { play: null, why: `${looks(lastSeat)} like they're racing: leave their trick alone.` };
       const fc = !E.isBomb(target) && tgtTop < 13 && before.length ? followChance(target, before) : 0;
-      if (fc * guard >= 0.25 && !E.isBomb(target) && tgtTop < 13) {
-        const raise = scored.filter(x => !E.isBomb(x.c) && x.c.key[0] >= 13 && x.cost <= baseCost + 0.7 * guard)
+      if (fc * guard >= 0.25 && !E.isBomb(target) && tgtTop < 13 && !strongPair) {
+        const raise = scored.filter(x => !E.isBomb(x.c) && !(MATEPAIR.on && x.c.type === 'pair' && x.c.key[0] >= 15) && x.c.key[0] >= 13 && x.cost <= baseCost + 0.7 * guard)
           .sort((a, b) => a.cost - b.cost)[0];
         if (raise) return { play: raise.c, why: `You play just before ${guardWho}: raise your teammate's play so they can't follow cheaply.` };
       }
@@ -1327,7 +1362,7 @@ const AI = (() => {
       // then shed low cards (e.g. 3s). Only while the landlords still have plenty of cards; aggressive players go later.
       const lowLead = plan(hand).some(c => !E.isBomb(c) && c.n <= 2 && c.key[0] <= 6);
       if (lowLead && minOpp >= 10 - 3 * Math.max(0, aggr)) {
-        const two = scored.find(x => !E.isBomb(x.c) && x.c.key[0] === 15 && !x.c.cards.some(c => c.p >= 16) && x.cost <= baseCost + 0.6);
+        const two = scored.find(x => !E.isBomb(x.c) && x.c.key[0] === 15 && !(MATEPAIR.on && x.c.type === 'pair') && !x.c.cards.some(c => c.p >= 16) && x.cost <= baseCost + 0.6);
         if (two) return { play: two.c, why: `${raceWhy}: take the lead with your ${E.describe(two.c)} so you can shed your low cards next.` };
       }
     }
@@ -1338,7 +1373,7 @@ const AI = (() => {
       // v3.43 (bug report g55): a teammate's low play that a landlord will likely beat anyway is a free chance to shed a
       // spare (a plan combo of its own, no 2/joker/bomb) that leaves my hand better off. It also raises the bar for the landlords.
       // Not when the teammate looks like they're racing (left alone above) or is nearly out (they want to win it).
-      if (TSHED.on && myTeam === 'T' && !E.isBomb(target) && ctx.counts[lastSeat] > 2 && raceRead(lastSeat) < 0.45 + 0.2 * aggr) {
+      if (TSHED.on && myTeam === 'T' && !strongPair && !E.isBomb(target) && ctx.counts[lastSeat] > 2 && raceRead(lastSeat) < 0.45 + 0.2 * aggr) {
         const lords = ctx.order.filter(s => ctx.teamOf(s) !== myTeam && ctx.counts[s] > 0);
         const fcL = lords.length ? followChance(target, lords) : 0;
         const pk = c => c.cards.map(x => x.p).sort((a, b) => a - b).join();
@@ -1400,6 +1435,9 @@ const AI = (() => {
       // A bomb that leaves one play goes out: win the trick, then lead the rest (bug report g41: Mandy 5 sj BJ passed a K).
       const outNow = bombs.find(x => plan(removeCards(hand, x.c.cards)).length <= 1);
       if (outNow) return { play: outNow.c, why: 'Bomb, then lead your last play to go out.' };
+      // Only the bomb itself is left to play (a split was ruled out above) and the holder isn't close to going out: passing wins as often
+      // (82% v 81% over 320 deals from Mandy's seat; the split pair 69%) and keeps the bomb.
+      if (splitCut && outIfLead(lastSeat) < 0.2 && nearN > 4) return { play: null, why: `Don't break up your ${lc(E.describe(bombs[0].c))} for a play that won't hold: pass and keep the bomb.` };
       const b = bombs[bombs.length > 1 ? 0 : 0];
       const afterCost = handCost(removeCards(hand, b.c.cards)) + (myTeam === 'L' ? WINPLAN.hold : 0);
       if (b.c.type === 'jokerbomb') {
@@ -1432,7 +1470,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP, POWER };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP, POWER, SPLIT, JBLEAD, MATEPAIR };
 })();
 if (false) module.exports = AI;
 

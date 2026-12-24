@@ -621,6 +621,14 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `gameOver` read the new game's log, so it was one move out of step and the game froze (2 of 9 runs). `maybeJoin` stops the old table first; `alive(ep)` checks in
   play.js. (5) api had two `isBot` keys since v3.31, so a stand-in showed as "👤 🤖 for X joined": the real-bot one is now `botSeat`. watch() also retries a missed
   `hostChanged` and a failed join. mptest 53-59 (`killSockets`, `MP_NS=demo-x PORT=n` runs shards side by side, `OL_DEBUG=1` prints each phone's state on a failure).
+- v3.63 (bug reports g9 p119 + g75, Vincent), all ai.js: (1) `SPLIT`: Mandy (farmer) put 10 10 out of 10 10 10 10 on Maz's 9 9. Never break a 4+ of a kind for
+  a single/pair/triple unless it very likely holds (followChance of the opponents still to act <= 0.15 + 0.05*aggr) or leaves one play; if then only the bomb is left and the
+  holder isn't close to going out (outIfLead < 0.2), pass. Her seat, 320 random deals played out by bots: pass 82%, bomb 81%, 10 10 69%. (2) `JBLEAD`: Chucky led a black
+  joker bomb with AAA 10 10 left and lost it to a red one. A black joker bomb a red one can still beat isn't led while something else can go first; with two plays left and a beatable
+  bomb (any kind) lead the other play and keep the bomb (beaten = bomb and out), unless an opponent would more likely go out over it. (3) `MATEPAIR`: his "2 2 on Alice's A A"
+  isn't in that game's code; the closest was Maz's A A on May's Q Q. Farmers leave a teammate's pair of Qs or higher alone (raise, free shed, look-ahead) and never spend a pair of
+  2s on a teammate's trick unless it's a sure finish. tools/ab.js look-ahead off, 1466 deals, each change alone (gained/lost): SPLIT landlords 43/28, farmers 31/20; JBLEAD 1/0, 2/0;
+  MATEPAIR farmers 36/19 (z 2.3). All three with look-ahead ON, 1471 deals: landlords 38/25 (+0.9%, z 1.6), farmers 55/34 (+1.4%, z 2.2), 0 errors. 5 cases (41 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
