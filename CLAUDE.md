@@ -651,6 +651,11 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   replay left open when the next game starts. mptest 65.
 - Test only (Vincent: does 🎮 on the last online game's replay count towards the scores?): no, neither the table scores nor the phone's own (`g.practice`, and `playDeal` clears `net`).
   mptest 66 plays it to the end twice on the host's and a player's phone and checks both.
+- v3.67 (bug report g87, Vincent): Nick (5 7 8 9 AAA) led A A to feed May's last 2 cards: it broke his triple, kept his 5, and May had just passed on 5 5.
+  ai.js `FEED2`/`feedPlay`: a teammate on 2 cards gets a pair only if it isn't taken out of a triple (3+ of the rank, unless the plan spares it), they didn't pass on a pair
+  no higher while on 2 cards (`cantPair`), and finishChance >= 0.03; else the lowest single if it's free, else the normal leads. Changed leads played out both ways from the real hands
+  (look-ahead off, fresh deals): 61 spots, wins 67% -> 75% (z 1.7, 7 better / 2 worse). Rejected: single instead of any pair the plan uses elsewhere (e.g. 4 4 of a straight), 262 spots, even.
+  tools/ab.js look-ahead on, 484 deals: 0 errors, 1 gained / 1 lost (it fires about once in 45 games). 3 cases (46 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

@@ -446,6 +446,8 @@ const AI = (() => {
   // above hold + aggr x aggr. JBLEAD: don't lead a bomb a bigger one can beat while the rest of the hand can go first.
   // MATEPAIR: a farmer leaves a teammate's pair of `top` or higher alone, and never puts a pair of 2s on any teammate's pair.
   const SPLIT = { on: true, hold: 0.15, aggr: 0.05 }, JBLEAD = { on: true }, MATEPAIR = { on: true, top: 12 };
+  // Bug report g87: feeding a teammate on 2 cards with a pair, not at the price of a triple, nor a pair they can't beat (< min).
+  const FEED2 = { on: true, min: 0.03 };
   const LOOK = { on: true, ms: 250, maxDeals: 120, minDeals: 24, margin: 0.06, z: 2.5, when: 54 };
   // After taking the lead, can I play out the rest for sure? Every play but one must be a sure winner
   // (the last one takes me out). Bombs left count as winners.
@@ -778,6 +780,21 @@ const AI = (() => {
     // Shape memory (part 39, Vincent): a player who passed on an opponent's play of this size that was no stronger
     // than c probably can't beat c now (Chucky passed on 33999, so likely not QQQ66 either): their hand only shrank.
     // A read, not a fact: they may have held a play or a bomb back.
+    // A player on 2 cards who passed on a pair no higher than c can't have a pair that beats c: playing it would have won.
+    const cantPair = (seat, c) => {
+      let had = ctx.counts[seat], top = 0, passes = 0; // top: the pair on the table (0 = none, or a joker bomb)
+      for (const e of ctx.history || []) if (e.seat === seat && e.ps) had += e.ps.length;
+      for (const e of ctx.history || []) {
+        if (e.ps) {
+          if (e.seat === seat) had -= e.ps.length;
+          top = e.ps.length === 2 && e.ps[0] < 16 ? e.ps[0] : 0; passes = 0;
+          continue;
+        }
+        if (e.seat === seat && had === 2 && top && top <= c.key[0]) return true;
+        if (++passes >= 5) { top = 0; passes = 0; }
+      }
+      return false;
+    };
     const passedWeaker = (seat, c) => {
       let top = null, holder = null, passes = 0;
       for (const e of ctx.history || []) {
@@ -1096,13 +1113,24 @@ const AI = (() => {
       // that size (a landlord between may still cover it, but a farmer between can take it and lead lower).
       const kR = ctx.counts[runner], ri = ctx.order.indexOf(runner);
       const runnerFirst = HELP.feedFirst && ri >= 0 && nearSeats.filter(s => ctx.counts[s] <= kR).every(s => ctx.order.indexOf(s) > ri);
+      // Bug report g87 (Vincent): Nick held 5 7 8 9 AAA and led A A for May's last 2 cards. That broke his triple, and May
+      // could hardly beat it (she had just passed on 5 5). Then lead the lowest single instead (it still takes them to 1
+      // card), or if that would break up the hand too, fall through to the normal leads.
+      const feedPlay = (k, low) => {
+        const same = low(k), one = k === 2 ? low(1) : null;
+        if (!FEED2.on || k !== 2 || !same) return same || one;
+        const cheapest = Math.min(...scored.filter(x => !E.isBomb(x.c) && x.c.n <= 2).map(x => x.cost)), free = x => x.cost <= cheapest + 0.3;
+        const breaksSet = !free(same) && hand.filter(c => c.p === same.c.key[0]).length >= 3;
+        if (!breaksSet && !cantPair(runner, same.c) && finishChance(same.c, 2) >= FEED2.min) return same;
+        return one && free(one) ? one : null;
+      };
       if (helper && HELP.feed && ctx.counts[runner] <= 2 && (nearN > 2 || runnerNext || runnerFirst) && hand.length > 1) {
         const k = ctx.counts[runner];
         // Lowest first, but a play that doesn't break a set (the 7 rather than a 6 out of 66) unless it's much higher.
         const low = n => { const xs = scored.filter(x => !E.isBomb(x.c) && x.c.n === n && ['single', 'pair'].includes(x.c.type) && x.c.key[0] < 15);
           const mc = Math.min(...xs.map(x => x.cost)), v = x => x.c.key[0] + (x.cost > mc + 0.3 ? 3 : 0);
           return xs.sort((a, b) => v(a) - v(b))[0]; };
-        const f = low(k) || (k === 2 ? low(1) : null);
+        const f = feedPlay(k, low);
         if (f && (nearN > 2 || finishProb(f.c, runner) >= 0.6 - 0.1 * aggr)) return { play: f.c, why: `${nm(runner)} has ${k} card${k > 1 ? 's' : ''} left: lead your lowest ${f.c.n === 1 ? 'single' : 'pair'} so they can follow and go out.` };
       }
       // Near the end: lead the biggest hand that leaves just one single (e.g. 9-10-J-Q-K-A, keeping a K).
@@ -1490,7 +1518,7 @@ const AI = (() => {
     return 'Lead your weakest set to get rid of it early.';
   }
 
-  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP, POWER, SPLIT, JBLEAD, MATEPAIR };
+  return { plan, handCost, strength, bid, bidAdvice, bidWhy, kittyWhy, kittyCount, splitKitty, choosePlay, removeCards, LOOK, HELP, TSHED, WINPLAN, SAVE, TWO, KEEP, POWER, SPLIT, JBLEAD, MATEPAIR, FEED2 };
 })();
 if (false) module.exports = AI;
 

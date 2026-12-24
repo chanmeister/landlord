@@ -206,5 +206,19 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       ],
       me: 0, bidder: 0, bid: 3, target: '5 5', lastSeat: 5, seen: '5 5', history: [[5, '5 5']] }),
       expect: { play: '6 6', why: /breaks up your full house of Js/ } },
+    // ---- v3.67 (bug report g87): Nick split AAA to feed May (2 cards) a pair of As she could hardly beat, keeping his 5.
+    { name: 'g87 #103 Nick keeps AAA and feeds May his 5', ctx: () => fromCode(R + '2026-12-24-g87-p114-y8kp5.txt', 103), expect: { play: '5' } },
+    { name: 'g87 #103 Nick keeps AAA (look-ahead)', lookAhead: true, ctx: () => fromCode(R + '2026-12-24-g87-p114-y8kp5.txt', 103), expect: { not: ['A A', 'A'] } },
+    { name: 'v3.67 a spare low pair still feeds a teammate on 2 cards', ctx: () => built({
+      seats: [
+        { name: 'Nick', team: 'T', hand: '4 4 7 9 J K K K' },
+        { name: 'Maz', team: 'T', hand: 11 },
+        { name: 'Brenda', team: 'L', hand: 12 },
+        { name: 'Jono', team: 'T', hand: 9 },
+        { name: 'May', team: 'T', hand: 2 },
+        { name: 'Alice', team: 'L', hand: 12 },
+      ],
+      me: 0, bidder: 5, bid: 3 }),
+      expect: { play: '4 4', why: /lowest pair/ } },
   ];
 };
