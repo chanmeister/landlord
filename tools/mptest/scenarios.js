@@ -1189,4 +1189,51 @@ module.exports = [
     await b.cut(false);
     await t.waitFor(async () => await b.screen() === 'online' && /Update now/.test(await b.lobbyText()), 15000, 'Ben sees Update now');
   }],
+
+  // ---- v3.66 (Vincent): developer options are off in an online game, but work in replays and bot games ----
+  ['developer options do nothing in an online game (players and watchers), and work in its replays and in bot games', async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps, w = await t.phone('Wes').open();
+    const all = [a, b, w];
+    for (const p of all) await p.ev(() => { ['dev', 'devHands', 'devWhy', 'devUndo', 'devControl'].forEach(k => Store.set(k, true)); Store.set('layout', 'landscape'); Store.set('replayMode', 'full'); });
+    const look = p => p.ev(() => {
+      const vis = s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none'; };
+      return { dev: Dev.on(), mini: !!document.querySelector('.mini'), bar: vis('#devBar'), note: !!document.querySelector('#devWhy.show'),
+        ctl: !!document.querySelector('.seat.ctl'), forced: document.getElementById('app').classList.contains('rot') };
+    });
+    const off = async (p, when) => { const r = await look(p); t.ok(!Object.values(r).some(Boolean), `${p.name}, ${when}: ${JSON.stringify(r)}`); };
+    await startAll(t, ps); await watchNow(t, w);
+    await waitLog(t, 9);
+    await a.ev(() => document.querySelectorAll('#play .seat .avatar').forEach((e, i) => { if (/🤖/.test(e.textContent)) e.click(); })); // would take over a bot
+    await a.ev(() => { const x = [...document.querySelectorAll('.modal button')].find(e => /Cancel/.test(e.textContent)); if (x) x.click(); });
+    for (const p of all) await off(p, 'during the game');
+    const opts = await a.ev(() => { App.optionsModal(); const m = [...document.querySelectorAll('.modal')].pop(), s = m.textContent; [...m.querySelectorAll('button')].find(e => e.textContent === 'Done').click(); return s; });
+    t.ok(/Off during online games/.test(opts) && !/Undo button/.test(opts), 'Options says they are off');
+    await t.gameEnds(ps);
+    for (const p of ps) await p.auto(false);
+    await off(a, 'at the results');
+    for (const mode of ['full', 'summary']) {
+      await a.ev(m => Store.set('replayMode', m), mode);
+      await a.clickText('.modal button', /▶ Replay/);
+      const sel = mode === 'full' ? '#rpDealBtn' : '#replay [aria-label="Play this deal"]';
+      await t.waitFor(() => a.ev(s => { const e = document.querySelector(s); return !!e && e.style.display !== 'none'; }, sel), 8000, `🎮 in the ${mode} replay`);
+      const r = await look(a);
+      t.ok(r.dev && r.forced && (mode === 'summary' || r.bar), `on in the ${mode} replay: ${JSON.stringify(r)}`);
+      if (mode === 'full') await a.ev(() => PlayMode.afterReplay && document.querySelector('#play .topbar .icon-btn').click());
+      else await a.ev(() => document.querySelector('#replay .topbar .icon-btn').click());
+      await t.waitFor(() => a.ev(() => !!document.querySelector('.result-title')), 8000, 'back at the results');
+      await off(a, `back from the ${mode} replay`);
+    }
+    // Ben is still in the summary replay when the next game starts: the replay closes and the game has no tools
+    await b.ev(() => Store.set('replayMode', 'summary'));
+    await b.clickText('.modal button', /▶ Replay/);
+    await a.auto(true); await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2 && await b.atTable(), 15000, 'game 2');
+    await t.waitFor(() => b.ev(() => document.getElementById('replay').classList.contains('hidden')), 8000, "Ben's replay closed");
+    await b.auto(true); await waitLog(t, 9);
+    await off(b, 'in game 2');
+    await a.leaveGame('End'); await t.waitFor(async () => await b.screen() === 'online', 10000, 'Ben in the lobby');
+    await b.homeFromLobby();
+    await b.ev(() => { document.getElementById('home').classList.add('hidden'); PlayMode.start(); });
+    await t.waitFor(async () => { const r = await look(b); return r.dev && r.mini && r.bar && r.forced; }, 30000, 'they work in a bot game');
+  }],
 ];

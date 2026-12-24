@@ -1,6 +1,6 @@
 /* ===== App shell: home screen and navigation ===== */
 // Bump on every published change.
-const APP_VERSION = '3.65';
+const APP_VERSION = '3.66';
 
 /* ===== FullScreen: hide the browser's bars (Fullscreen API, with the older webkit names) ===== */
 const FullScreen = (() => {
@@ -75,7 +75,8 @@ const App = (() => {
         const b = $('#muteBtn'); if (b) b.textContent = v ? '🔇' : '🔊';
       }),
       h('span', { class: 'sub' }, 'Developer options'),
-      seg([[true, 'On'], [false, 'Off']], Dev.on(), v => { Store.set('dev', v); PlayMode.devRefresh(); applyLayout(); }));
+      Dev.blocked() ? h('div', { class: 'sub dev-help' }, 'Off during online games. They still work in replays and in games vs bots.')
+        : seg([[true, 'On'], [false, 'Off']], Dev.on(), v => { Store.set('dev', v); PlayMode.devRefresh(); applyLayout(); }));
     if (Dev.on()) {
       const devRow = (key, label, help) => rows.push(
         h('span', { class: 'sub dev-l' }, label),

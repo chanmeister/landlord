@@ -321,9 +321,11 @@ const Sfx = (() => {
 
 /* ===== Developer options (Options → Developer options) ===== */
 const Dev = (() => {
-  const on = () => !!Store.get('dev', false);
+  const on = () => !!Store.get('dev', false) && !blocked();
+  // Never in a live online game (Vincent, v3.66): the saved setting stays, and works again in replays, practice deals and bot games.
+  const blocked = () => typeof PlayMode !== 'undefined' && PlayMode.online();
   const get = k => !!Store.get(k, true); // each tool is on by default once developer options are on
   const use = k => on() && get(k);
-  return { on, get, use };
+  return { on, get, use, blocked };
 })();
 

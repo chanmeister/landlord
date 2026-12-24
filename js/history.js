@@ -432,6 +432,7 @@ const Replay = (() => {
     const scr = $('#replay');
     UI.zoomable(true);
     scr.classList.remove('hidden');
+    App.applyPrefs();
     scr.innerHTML = '';
     const top = h('div', { class: 'topbar' },
       h('button', { class: 'icon-btn', onclick: exit, 'aria-label': 'Close' }, '✕'),

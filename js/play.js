@@ -19,8 +19,11 @@ const PlayMode = (() => {
   }
   // Online table (online.js): net = its game log API, netOpts = this game's {g, names, bots, gameNo}; null when playing bots alone.
   let net = null, netOpts = null;
+  let running = false; // a game (or its results) is on the table: set by start(), cleared by stop() (`net` outlives the game)
+  // In an online game, watching one included; a replay opened from its results isn't.
+  const online = () => running && !!net && !rp && $('#replay').classList.contains('hidden');
   let backNet = null; // practising a deal (🎮) from the online table: ‹ / Home go back to its lobby
-  function startNet(o) { stop(); backNet = null; net = o.net; netOpts = o; start(); }
+  function startNet(o) { stop(); Replay.close(); backNet = null; net = o.net; netOpts = o; start(); }
   function startSession(opts = {}) { net = null; netOpts = null; backNet = null; deal = null; pick = Array.isArray(opts.bots) ? opts.bots.slice() : null; newSeating(); ctl.clear(); start(); }
   const COLORS = ['#3d7bd9', '#c0544f', '#7f5bd1', '#2f9e8f', '#d08a2f', '#c04f93', '#5f9e3a', '#4a8fb0', '#b0477a']; // seats 0–5; the rest only colour bots 6–8 in the Bots menu
   const hintsOn = () => false; // Hints setting removed in v3.40 (Vincent: not needed unless the game is monetized); code kept
@@ -207,6 +210,7 @@ const PlayMode = (() => {
     lastWhy = null; avKey.length = 0; avPend.forEach(clearTimeout); avPend.length = 0; // a new table starts with no note (and fresh seat faces)
     setupHandInput();
     renderSortBar();
+    App.applyPrefs(); // a forced layout (developer option) goes off in online games and comes back in replays
     devRefresh();
   }
 
@@ -744,7 +748,7 @@ const PlayMode = (() => {
 
   /* ---------- Game flow ---------- */
   async function start() {
-    epoch++; UI.zoomable(false); // a live game never zooms (e.g. 🎮 Play this deal from a zoomed replay)
+    running = true; epoch++; UI.zoomable(false); // a live game never zooms (e.g. 🎮 Play this deal from a zoomed replay)
     const ep = epoch;
     const dl = deal;
     if (net) { const o = netOpts; table = o.bots; nameOverride = o.names; }
@@ -1401,7 +1405,7 @@ const PlayMode = (() => {
     goHome();
   }
 
-  function stop() { setTimeout(releaseHeld, 5000); epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); UI.zoomable(false); }
+  function stop() { setTimeout(releaseHeld, 5000); running = false; epoch++; rp = null; nameOverride = null; document.querySelectorAll('.flyer').forEach(e => e.remove()); document.body.classList.remove('bidphase', 'replaying'); const p = document.getElementById('play'); if (p) p.classList.remove('replaying'); UI.zoomable(false); App.applyPrefs(); }
 
   /* ---------- Full replay lives in js/replay-table.js ----------
      It shares PlayMode's private state through this bridge: each name reads (and, for variables, writes)
@@ -1468,6 +1472,6 @@ const PlayMode = (() => {
     start();
   }
   const seatsChanged = () => { if (g && net && !$('#play').classList.contains('hidden')) updateSeats(); };
-  return { start: startSession, startNet, seatsChanged, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
+  return { start: startSession, startNet, online, seatsChanged, stop, COLORS, replay, afterReplay, devRefresh, playDeal };
 })();
 

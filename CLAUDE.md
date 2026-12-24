@@ -645,6 +645,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   41.8% v pass 47.2%, a fresh 1009 spots 43.1% v 45.2%. ai.js: `racingOnly` no longer counts as `danger` for bombs / joker bombs; they still go when the own hand is strong
   enough (afterCost bars) or an opponent is really nearly out. `followWhy`: "Beats it using cards you would play anyway" only when the plan gets shorter, else it names the
   hand it breaks. tools/ab.js look-ahead ON, 3233 deals: landlords 114 gained / 91 lost (+0.7%, z 1.6, not proven). 2 cases (43 pass).
+- v3.66 (Vincent): Developer options do nothing in an online game (players, host and watchers, results included): `Dev.on()` (ui.js) is false while `PlayMode.online()`
+  (play.js: `running` && `net`, no replay open; `net` alone outlives the game). The saved setting stays, so they work in replays (full and summary), practice deals (🎮) and bot games;
+  ⚙ Options says "Off during online games" instead of the switches. A forced Layout also goes back to Auto (`applyPrefs` in build/stop/summary open). `startNet` closes a summary
+  replay left open when the next game starts. mptest 65.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")
