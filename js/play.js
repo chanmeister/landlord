@@ -32,7 +32,7 @@ const PlayMode = (() => {
   const names = () => nameOverride || [Store.get('myName', 'You') || 'You', ...(table || Bots.list()).map(b => b ? b.name : '')];
   // The bot in seat s. In a replay, the current bot with that seat's name (its settings may have changed since).
   // v3.31 (Vincent): a bot's name always says so: "Nick bot" (the bot names themselves no longer end in -bot).
-  const isBotSeat = s => net ? !!(net.isBot && net.isBot(s)) : s > 0;
+  const isBotSeat = s => net ? !!(net.botSeat && net.botSeat(s)) : s > 0;
   const botTag = s => isBotSeat(s) ? h('small', { class: 'bt' }, ' bot') : null;
   const botOf = s => { if (s <= 0) return null; const all = Bots.list(); return rp ? all.find(b => b.name === names()[s]) || null : (table || all)[s - 1]; };
   const profileOf = s => { const b = botOf(s); return b ? Bots.profile(b) : null; };
@@ -860,7 +860,7 @@ const PlayMode = (() => {
       const s = g.turn;
       let amount;
       if (s === 0 && myMove()) { amount = await humanBid(); if (net && alive(ep)) net.mine('bid', amount); }
-      else if (net) { if (net.host && net.isBot(s)) await wait(delay()); amount = await net.other('bid', s, () => { const a = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); net.why = bidReason(s, a); return a; }); if (alive(ep)) keepWhy('b', net.why); }
+      else if (net) { if (net.host && net.isBot(s)) await wait(delay()); if (!alive(ep)) return; amount = await net.other('bid', s, () => { const a = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); net.why = bidReason(s, a); return a; }); if (alive(ep)) keepWhy('b', net.why); }
       else { await wait(delay()); if (alive(ep)) { amount = AI.bid(g.hands[s], g.highBid, Math.random, profileOf(s)); keepWhy('b', bidReason(s, amount)); } }
       if (!alive(ep)) return;
       if (s !== 0 && (!net || net.host)) {
@@ -939,6 +939,7 @@ const PlayMode = (() => {
     else if (g.bidder === 0 && myMove()) {
       // I choose exactly which cards to take; put them first so the rest of the game (and replays) sees take = first k.
       const idx = await humanKitty(panel, els);
+      if (!alive(ep)) return;
       k = idx.length;
       const order = idx.concat([0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i)));
       g.kitty = order.map(i => g.kitty[i]);
@@ -947,6 +948,7 @@ const PlayMode = (() => {
     }
     else if (net) { // online: the host's bot or another player picks; everyone reads it from the log
       if (net.host && net.isBot(g.bidder)) await wait(delay() + 300);
+      if (!alive(ep)) return;
       const order = q => q.concat([0, 1, 2, 3, 4, 5].filter(i => !q.includes(i)));
       const idx = await net.other('kitty', g.bidder, () => { const n = AI.kittyCount(g.hands[g.bidder], profileOf(g.bidder)); net.why = kittyReason(n); return randPick(n); },
         q => { const kk = order(q).map(i => g.kitty[i]); return net.sendKitty([[g.bidder, kk.slice(0, q.length)], [g.partner, kk.slice(q.length)]]); });
@@ -1272,6 +1274,7 @@ const PlayMode = (() => {
   }
   function seatTotals(nm) { const t = scoreMap(); return nm.map((n, s) => t[scoreKey(nm, s)] || 0); }
   async function gameOver(ep) {
+    if (!alive(ep)) return; // the next game is already being loaded: don't read the end of this one from its log
     const nm = names();
     lastScore = null;
     if (net) { await net.end(g); if (!alive(ep)) return; heldGameOver(); }

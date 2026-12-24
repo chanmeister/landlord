@@ -27,6 +27,7 @@ const BENIGN = /permission_denied|PERMISSION_DENIED|ERR_INTERNET_DISCONNECTED|ne
     if (err) {
       console.log(`✗ ${s.i}. ${s.name} (${sec}s)\n    ${err.message.split('\n').join('\n    ')}`);
       for (const p of t.phones) if (p.page) console.log(`    ${p.name}: screen ${await p.screen().catch(() => '?')}, toasts ${JSON.stringify((await p.toasts().catch(() => [])).slice(-4))}`);
+      if (process.env.OL_DEBUG) for (const p of t.phones) if (p.page) console.log(`    ${p.name} state`, JSON.stringify(await p.ev(() => window.__ol && window.__ol()).catch(() => null)));
       const m = await L.db.get('meta').catch(() => null); console.log('    meta', JSON.stringify(m));
     } else console.log(`✓ ${s.i}. ${s.name} (${sec}s)`);
     res.push({ name: s.name, ok: !err, sec });

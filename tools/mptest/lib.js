@@ -7,7 +7,7 @@ const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DB = 'http://127.0.0.1:9000';
-const NS = 'demo-landlord';
+const NS = process.env.MP_NS || 'demo-landlord'; // another namespace = a separate table, so runs can go side by side
 const SDK_DIR = process.env.FIREBASE_SDK || path.join(__dirname, 'node_modules/firebase');
 const APP_VERSION = /APP_VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8'))[1];
 const CORS = { 'Access-Control-Allow-Origin': '*' };
@@ -116,6 +116,9 @@ class Phone {
       });
       // OL_DEBUG=1: expose online.js internals as window.__ol() for debugging a stall (not used by the scenarios)
       if (process.env.OL_DEBUG) await this.ctx.route(/\/js\/online\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/online.js'), 'utf8').replace(/\n  return \{ open, api \};/, "\n  window.__ol = () => ({ n, isHost, my, running, joining, logLen: log.length, actions, subs, waiters: waiters.map(w => String(w.test).slice(0, 120)), hostG: hostG && { phase: hostG.phase, turn: hostG.turn, no: hostG.no } });\n  return { open, api };") }));
+      // deadSockets: killSockets() ends this phone's database connections on the server's side only; its page isn't told
+      if (this.o.deadSockets) { this.socks = []; await this.ctx.routeWebSocket(/:9000\//, ws => { const srv = ws.connectToServer(), k = { srv, dead: false }; this.socks.push(k); ws.onMessage(m => { if (!k.dead) srv.send(m); }); srv.onMessage(m => { if (!k.dead) ws.send(m); }); srv.onClose((c, r) => { if (!k.dead) ws.close({ code: 1000 }); }); ws.onClose(() => { if (!k.dead) srv.close({ code: 1000 }); }); }); }
+      if (NS !== 'demo-landlord') await this.ctx.route(/\/js\/net\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/net.js'), 'utf8').replace('?ns=demo-landlord', '?ns=' + NS) }));
       // A phone on another app version (this.o.ver, can change between page loads)
       await this.ctx.route(/\/js\/app\.js/, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(ROOT, 'js/app.js'), 'utf8').replace(/APP_VERSION = '[^']+'/, m => this.o.ver ? `APP_VERSION = '${this.o.ver}'` : m) }));
     }
@@ -156,6 +159,7 @@ class Phone {
   async seatNames() { return this.ev(() => [...document.querySelectorAll('#play .seat .name')].map(e => e.textContent)); }
   async toasts() { return this.ev(() => window.__toasts.slice()); }
   async offline(on) { await this.ctx.setOffline(on); }
+  async killSockets() { for (const k of this.socks) { k.dead = true; await k.srv.close({ code: 1000 }).catch(() => {}); } }
   async hide(on) { await this.ev(h => window.__hide(h), on); }
   async closePage() { if (this.page) { await this.collect(); await this.page.close(); this.page = null; } }
   async reopen() { await this.closePage(); await this.open(); }

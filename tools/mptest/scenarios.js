@@ -101,7 +101,7 @@ module.exports = [
     await startAll(t, ps);
     await sleep(2000);
     t.ok(await w1.screen() === 'online' && await w2.screen() === 'online', 'watchers stay in the lobby');
-    t.ok(/Game 1 in progress/.test(await w1.lobbyText()), 'watcher sees the game in progress');
+    t.ok(/game 1 of 3 in progress/.test(await w1.lobbyText()), 'watcher sees the game in progress');
     const rd = await w1.tryRead('table/priv/' + await seatOf(ps[1]));
     t.ok(/permission/i.test(rd), "a watcher can't read a hand: " + rd);
     t.ok(/permission/i.test(await w1.tryWrite('table/seats/' + await botSeat(), { kind: 'human', uid: await w1.uid(), name: 'Wes' })), "a watcher can't sit mid-game");
@@ -1015,5 +1015,111 @@ module.exports = [
       t.ok(v.backs === cnt.reduce((q, k, s) => q + (p === b && s === 0 ? 0 : k), 0) || p === b, 'summary shows them face down: ' + JSON.stringify([v, cnt]));
     }
     await t.gameEnds([a]);
+  }],
+
+  /* ---------- A phone out of touch just as the next game starts (Vincent, 24 Dec) ---------- */
+  ['a player who drops for a moment as a new set starts keeps their seat', async t => {
+    const o = { grace: 20, away: 60 }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a, b] = ps, ub = await b.uid();
+    await startAll(t, ps); await t.gameEnds(ps);
+    await db.patch('meta', { gameNo: 3, set: { no: 1, start: 1 } }); // as if game 3 of the set just ended: the next one shuffles the seats
+    await b.hide(true); await b.offline(true); // the phone locks
+    await t.waitFor(async () => !(await db.get('presence/' + ub)), 15000, "Ben's presence goes");
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 4, 10000, 'the next set starts');
+    t.ok((await meta()).set.no === 2, 'a new set');
+    t.ok(await seatOf(b) >= 0, 'Ben still has a seat: ' + JSON.stringify((await game()).names));
+    await t.waitFor(async () => (await a.seatNames()).includes('Ben'), 15000, 'Ann sees Ben');
+    await b.offline(false); await b.hide(false);
+    await t.waitFor(async () => b.atTable().then(async x => x && (await b.seatNames()).includes('Ann') && !(await b.result())), 20000, 'Ben is at the new game');
+    t.ok(!(await db.get('subs')), 'no bot stood in');
+    await t.gameEnds(ps); await t.logOk();
+  }],
+
+  ['a player gone too long when the next game starts lands in the lobby and can take a seat', async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps, ub = await b.uid();
+    await startAll(t, ps); await t.gameEnds(ps);
+    await b.offline(true);
+    await t.waitFor(async () => !(await db.get('presence/' + ub)), 15000, "Ben's presence goes");
+    await sleep(5000); // past the grace (3 s)
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 10000, 'game 2 starts');
+    t.ok(await seatOf(b) < 0, 'a bot has the seat');
+    await b.offline(false);
+    await t.waitFor(async () => await b.screen() === 'online', 15000, 'Ben is not left on the old results');
+    t.ok((await b.toasts()).some(x => /started without you/.test(x)), 'and is told why: ' + JSON.stringify(await b.toasts()));
+    await b.claim(await botSeat());
+    await t.waitFor(async () => await seatOf(b) >= 0 && b.atTable(), 20000, 'Ben is back at the table');
+    await t.waitFor(async () => (await a.seatNames()).includes('Ben'), 15000, 'Ann sees Ben');
+    await t.gameEnds(ps);
+  }],
+
+  ['a player who closed the app: the next game only waits out what is left of the grace', async t => {
+    const o = { grace: 12, away: 12 }, ps = await table(t, ['Ann', 'Ben'], { Ann: o, Ben: o }), [a, b] = ps, ub = await b.uid();
+    await startAll(t, ps); await t.gameEnds(ps);
+    await b.closePage();
+    await t.waitFor(async () => !(await db.get('presence/' + ub)), 15000, "Ben's presence goes");
+    const t0 = Date.now();
+    await sleep(6000);
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 10000, 'game 2 starts');
+    const sb = (await game()).uids.indexOf(ub);
+    t.ok(sb >= 0, 'Ben keeps the seat for now');
+    await t.waitFor(async () => await db.get('subs/' + sb) === 'gone', 15000, 'a bot stands in');
+    const s = (Date.now() - t0) / 1000;
+    t.ok(s < 16, 'about 12 s after he went, not 18: ' + s);
+  }],
+
+  ['a watcher who took a seat and later loses it is told, not turned back into a watcher', async t => {
+    const [a] = await table(t, ['Ann']);
+    await startAll(t, [a]);
+    const b = await t.phone('Ben').open(), ub = await b.uid();
+    await b.auto(true);
+    await watchNow(t, b); await watcherBack(t, b);
+    // watch again, and take a seat for the next game straight from the lobby claim
+    await b.claim(await botSeat());
+    await t.waitFor(async () => await seatOf(b) >= 0 && b.atTable(), 20000, 'Ben plays');
+    await b.ev(() => 0); await t.gameEnds([a, b]);
+    await b.offline(true);
+    await t.waitFor(async () => !(await db.get('presence/' + ub)), 15000, "Ben's presence goes");
+    await sleep(5000);
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 10000, 'game 2 starts');
+    await b.offline(false);
+    await t.waitFor(async () => await b.screen() === 'online', 15000, 'Ben lands in the lobby');
+    t.ok((await b.toasts()).some(x => /started without you/.test(x)), 'and is told why');
+  }],
+
+  ["a connection that dies without the page noticing: the player's table catches up by itself", async t => {
+    const ps = await table(t, ['Ann', 'Ben'], { Ben: { deadSockets: true } }), [a, b] = ps;
+    await startAll(t, ps); await waitLog(t, 14);
+    const sb = await seatOf(b);
+    await b.killSockets(); // the server sees Ben go, his page doesn't
+    await t.waitFor(async () => await db.get('subs/' + sb) === 'gone', 15000, 'a bot plays for Ben');
+    await t.waitFor(async () => (await a.seatNames()).includes('🤖 for Ben'), 8000, 'Ann sees that a bot plays for Ben');
+    await sleep(800);
+    t.ok((await a.toasts()).some(x => /A bot plays for Ben now/.test(x)) && !(await a.toasts()).some(x => /for Ben joined/.test(x)), 'and is told so: ' + JSON.stringify(await a.toasts()));
+    await t.waitFor(async () => !(await db.get('subs/' + sb)), 40000, 'Ben is back by himself');
+    await t.gameEnds(ps); await t.logOk();
+  }],
+
+  ['short drops all through a game never leave the tables out of step', async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps;
+    await b.ev(() => { const w = UI.wait; UI.wait = ms => w(ms * 4); }); // a slower phone: often in the middle of an animation
+    await startAll(t, ps);
+    for (let k = 0; k < 6 && (await meta()).phase === 'play'; k++) {
+      await sleep(1500 + 700 * k);
+      await b.offline(true); await sleep(5500); await b.offline(false);
+    }
+    await t.gameEnds(ps, 120000); await t.logOk();
+  }],
+
+  ['the host starts the next game while a slow phone is still on the last tricks', async t => {
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps;
+    await b.ev(() => { const w = UI.wait; UI.wait = ms => w(ms * 8); });
+    await startAll(t, ps);
+    await t.gameEnds([a]);
+    await a.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2, 10000, 'game 2 starts');
+    await t.gameEnds(ps, 100000); await t.logOk();
   }],
 ];

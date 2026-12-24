@@ -54,6 +54,9 @@ const Net = (() => {
   // true/false whenever this device's connection to the database comes and goes
   const onConnected = cb => on('.info/connected', v => cb(!!v));
   const now = () => fb.serverTimestamp();
+  // Drop the connection and make a new one now. A phone's socket can die without telling the page, and Firebase waits up to
+  // 5 minutes between its own retries.
+  const reconnect = () => { fb.goOffline(db); fb.goOnline(db); };
 
-  return { configured, init, uid: () => uid, get, set, update, remove, on, txn, presence, onConnected, now };
+  return { configured, init, uid: () => uid, get, set, update, remove, on, txn, presence, onConnected, now, reconnect };
 })();

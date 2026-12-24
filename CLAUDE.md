@@ -58,7 +58,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 - Bots: `node tools/bottest.js [filter]` (v3.43): regression cases in `tools/bottest-cases.js`, positions from bug-report codes
   (play number as tools/rp.js prints it) or hand-built (`built({seats,...})`), each asserting the bot's play (look-ahead off, seeded,
   3 seeds each; VERBOSE=1 prints picks + why). Pass `<repo>` as 2nd arg to run another copy of js/ (e.g. old ai.js) against the cases.
-- Multiplayer: `tools/mptest/` (see its README): 52 scenarios with real browser phones on the Firebase emulators, rules loaded.
+- Multiplayer: `tools/mptest/` (see its README): 59 scenarios with real browser phones on the Firebase emulators, rules loaded.
   `NO_PROXY='*' node tools/mptest/run.js [numbers|words]`, ~25 min for all. Add a scenario for every online.js fix.
 
 ## Log
@@ -612,6 +612,15 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   of a four + one doesn't (any card fits). play.js `markPlayable()` (from `renderHand` and `setControls`) sets `.can`; `turnAt` goes stale by itself after a
   play or undo. Checked against a brute-force of every subset (1500 random hands) and in Playwright: nothing tinted exactly when Pass is gold.
 - v3.61 (Vincent): Highlight playable cards is Off by default (Store `highlight` default ''); a colour someone picked stays.
+- v3.62 (Vincent, 24 Dec: host saw 5 bots, one of them the other player; she had her cards and saw the bidding, then her table stood still): her
+  connection most likely died without the page noticing (Firebase has no timeout on a dead socket and waits up to 5 min between retries), so a bot played for her.
+  (1) online.js `heartbeat()`: every 10 s (page visible) `hello()` writes the same presence and waits for the server; no answer in 8 s -> toast and `Net.reconnect()`
+  (goOffline/goOnline). (2) `startGame` gave a seat to a bot the moment presence was missing; now only after the grace (`lostAt`/`lostTooLong`), and the rest of the
+  grace carries into the new game. (3) A phone on the old results whose seat is gone goes to the lobby ("The next game started without you"); `wantWatch` is
+  cleared once seated (it silently turned a player who lost their seat into a watcher). (4) Next game while a slow phone was still on the last trick: its old
+  `gameOver` read the new game's log, so it was one move out of step and the game froze (2 of 9 runs). `maybeJoin` stops the old table first; `alive(ep)` checks in
+  play.js. (5) api had two `isBot` keys since v3.31, so a stand-in showed as "👤 🤖 for X joined": the real-bot one is now `botSeat`. watch() also retries a missed
+  `hostChanged` and a failed join. mptest 53-59 (`killSockets`, `MP_NS=demo-x PORT=n` runs shards side by side, `OL_DEBUG=1` prints each phone's state on a failure).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

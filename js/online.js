@@ -25,6 +25,8 @@ const Online = (() => {
   const AWAY_GRACE = (+new URLSearchParams(location.search).get('away') || 180) * 1000;
   const wasAway = {}; // uid -> their presence said "away" when last seen
   const graceFor = u => wasAway[u] ? AWAY_GRACE : GRACE;
+  const lostAt = {}; // uid -> when a seated player's presence went missing (kept up to date by watch(), in the lobby and during games)
+  const lostTooLong = u => !presence[u] && !!lostAt[u] && Date.now() - lostAt[u] >= graceFor(u);
 
   const v = a => (a - my + 6) % 6; // absolute seat → my view (me = 0)
   const ab = s => (s + my) % 6;    // my view → absolute seat
@@ -292,13 +294,33 @@ const Online = (() => {
   // Every second: the host puts bots in for players who have been gone for GRACE and hands out claimed seats;
   // the other players take over as host if the host has been gone for GRACE.
   let noHostSince = 0, adopting = false;
+  // Every BEAT, write my presence again (same value, so nobody else is told) and wait for the server's answer. No answer = the
+  // connection is dead even if the page hasn't noticed: my table would stand still while a bot plays my hand. Connect afresh (v3.62).
+  const BEAT = 10000, BEAT_WAIT = 8000;
+  let beatAt = 0, beating = false, lostToast = false;
+  function heartbeat() {
+    if (!here || !uid || document.hidden || beating || Date.now() - beatAt < BEAT) return;
+    beating = true; beatAt = Date.now();
+    let done = false;
+    const end = ok => {
+      if (done) return;
+      done = true; beating = false;
+      if (ok) { if (lostToast) toast('Connected again'); lostToast = false; return; }
+      if (document.hidden) return; // a sleeping phone's timers prove nothing
+      if (!lostToast && running) toast('Connection lost: reconnecting…', 5000);
+      lostToast = true; beatAt = 0; Net.reconnect();
+    };
+    hello().then(() => end(true));
+    setTimeout(() => end(false), BEAT_WAIT);
+  }
   function watch() {
     if (!uid || !meta) return;
     // My own presence vanished while I'm still here (another tab or window of this browser closed and took it with it,
     // or a brief network drop): put it back at once, so nobody thinks I left.
     if (here && conn && !presence[uid] && Date.now() - lastHello > 2000) { lastHello = Date.now(); hello(); }
     // A bot was put in for me while I was rejoining (the 'gone' arrived mid-join, when restart can't run): catch up now.
-    if (!joining) bumped();
+    if (!joining) { bumped(); hostChanged(); }
+    heartbeat();
     // Between games with no host at the table (they went Home, or closed the app): the first phone here quietly becomes
     // the host and stamps its version, so nobody is told to wait for a host who isn't there (v3.20).
     if (here && conn && meta.phase !== 'play' && meta.hostUid && meta.hostUid !== uid && !presence[meta.hostUid]) {
@@ -317,8 +339,14 @@ const Online = (() => {
     }
     // Safety net: I'm in the running game but not at its table (a missed update): join it.
     const gs = gameInfo && gameInfo.uids && gameInfo.no === meta.gameNo ? gameInfo.uids.indexOf(uid) : -1;
-    if (here && gs >= 0 && subs[gs] !== 'left' && meta.appVersion === APP_VERSION && running !== meta.gameNo && !joining && meta.phase === 'play' && $('#play').classList.contains('hidden')) maybeJoin().catch(e => console.error('join', e));
+    if (here && gs >= 0 && subs[gs] !== 'left' && meta.appVersion === APP_VERSION && running !== meta.gameNo && !joining && meta.phase === 'play') maybeJoin().catch(e => console.error('join', e));
     const t = Date.now(), phase = meta.phase, gi = gameInfo, playing = phase === 'play' && gi && gi.no === meta.gameNo;
+    for (const u of new Set([...Object.values(seats), ...((gi && gi.uids) || []).map(x => ({ uid: x }))].map(x => x.uid).filter(Boolean))) { if (presence[u]) delete lostAt[u]; else lostAt[u] = lostAt[u] || t; }
+    // I'm still looking at the last game's table, but the next game runs without me (my seat went while I was out of touch).
+    if (here && conn && playing && gm && running && running !== gi.no && !joining && !wantWatch && !gi.uids.includes(uid) && !$('#play').classList.contains('hidden')) {
+      PlayMode.stop(); gameOffs.forEach(f => f()); gameOffs = []; waiters = []; running = 0; watchingNow = false; open();
+      toast('The next game started without you. Tap Take this seat on a bot to play, or watch the game.', 8000);
+    }
     if (amHost() && playing) {
       for (let a = 0; a < 6; a++) {
         if (gi.kinds[a] !== 'human' || subs[a] || gi.uids[a] === uid || presence[gi.uids[a]]) { delete away[a]; continue; }
@@ -500,8 +528,9 @@ const Online = (() => {
     const old = Object.values(seats).filter(s => s.kind === 'human' && presence[s.uid] && presence[s.uid].ver !== APP_VERSION).map(s => s.name);
     if (old.length) { toast(`${old.join(', ')} must close and reopen the app to update first`); return; }
     // Bots fill the empty seats: a random draw of the bots not already at the table.
-    // A player who has gone (closed the app, or went back to the home screen) loses their seat: a bot gets it.
-    const gone = i => seats[i] && seats[i].kind === 'human' && seats[i].uid !== uid && !presence[seats[i].uid];
+    // A player who has gone (closed the app) for longer than the grace loses their seat: a bot gets it. One who only just
+    // dropped (locked phone, another app, a network blip) keeps it: they join when they're back, or a bot stands in (v3.62).
+    const gone = i => seats[i] && seats[i].kind === 'human' && seats[i].uid !== uid && lostTooLong(seats[i].uid);
     // No bot shares a player's name (a player called Maz means no Maz bot at the table).
     const humans = new Set([0, 1, 2, 3, 4, 5].filter(i => seats[i] && seats[i].kind === 'human' && !gone(i)).map(i => lc(seats[i].name)));
     const clash = i => seats[i] && seats[i].kind === 'bot' && humans.has(lc(seats[i].name));
@@ -519,6 +548,7 @@ const Online = (() => {
     vals.forEach((x, i) => { st[i] = x; });
     const dir = no % 2 ? 1 : -1, fb = (no - 1) % 6;
     my = vals.findIndex(x => x.kind === 'human' && x.uid === uid);
+    for (let i = 0; i < 6; i++) { delete away[i]; const u = st[i].uid; if (u && u !== uid && !presence[u] && lostAt[u]) away[i] = lostAt[u]; } // the grace runs on, it doesn't start again
     hostG = Game.create({ dir, firstBidder: v(fb) }); hostG.no = no;
     const up = {};
     for (let i = 0; i < 6; i++) { up['seats/' + i] = st[i]; up['priv/' + i] = st[i].kind === 'human' ? { no, hand: ids(hostG.hands[v(i)]) } : null; up['actions/' + i] = null; }
@@ -547,10 +577,14 @@ const Online = (() => {
     if (!w && subs[s] === 'left' && !force) { render(); return; }
     if (meta.appVersion !== APP_VERSION) { render(); return; }
     running = gi.no; joining = true; myClaim = -1;
+    // Freeze the table on show: if it went on playing while this one loads, it would take moves from the new game's log and
+    // the new table would start out of step (v3.62).
+    PlayMode.stop();
     try {
     gameOffs.forEach(f => f()); gameOffs = []; waiters = [];
     // A watcher sees the table from the first player's seat (else seat 0), every hand face down.
     watchingNow = w;
+    if (!w) wantWatch = false; // I have a seat now: losing it later must not turn me into a watcher without a word (v3.62)
     gm = { ...gi }; my = w ? Math.max(0, gi.kinds.indexOf('human')) : s; isHost = !w && meta.hostUid === uid; n = 0; log = []; actions = {}; priv = null; logLoaded = false; sent = {}; claims = {}; kitSent = {};
     // A new host's own copy of meta says "host" before the server has agreed (the takeover transaction is still on its way),
     // so a host-only listener started now can be refused once; keep trying while this game runs (v3.24: the game froze).
@@ -631,7 +665,7 @@ const Online = (() => {
       if (!api.canKick(s) || gm.uids[a] !== u) return;
       await toBot(a); toast(nm + ' was kicked: a bot plays their hand');
     },
-    isBot: s => !!gm && gm.kinds[ab(s)] === 'bot',
+    botSeat: s => !!gm && gm.kinds[ab(s)] === 'bot', // a real bot (isBot is also true while a bot stands in for a player)
     label: s => { const a = ab(s); return gm.kinds[a] === 'bot' ? gm.names[a] : subs[a] ? '🤖 for ' + gm.names[a] : gm.names[a]; },
     // My own move (already applied on this phone).
     mine(t, val) {
