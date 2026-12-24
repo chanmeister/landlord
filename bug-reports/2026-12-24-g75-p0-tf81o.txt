@@ -1,0 +1,6 @@
+Landlord bug report (v3.61, game 75, play 0)
+Replay step 0 of 100
+Chucky had a joker bomb (2 black jokers) and a Ace full house.  He leads the joker bomb for some reason, you should never lead a joker bomb unless it has a red joker in it!  He got beat by a red joker bomb then got stuck waiting.
+
+The farmer bots also made a mistake playing a pair of 2s on top of Alice's Ace pair.  There's no need for the farmer to beat each other at all.  And playing a higher pair 2 to block a landlord isn't a strong strategy.  Pair of Aces is pretty strong.
+LL3-S6HJRm7PFVkNoYW4UN4c3iVDpv2MSqI2AKUGU2SZS-FxyhvJEltu7ja8TsjS3UyVC1Le02qBcFgpCD0FABCDGrMWWMWWBVgDgD4DoCOAr.4IAQt3.wDwBwPAbAh.8QAO7yETPEQAEVfyESrf.jLwrX.wqsJnDmQ93.ygRGZ..C8FwZBn.xCL8lX.0ABFaUcGVoIblhXMu-kwDPJ-Fo14gSI7yU.U7x83n8QytGpaDFVQ9R905bU2T11q7FbYPWtNHjQ1CX11HWvEoF2JfL35LlnRXnE.6ihtla15KYEwMySVwj0-u.8YlMcfVO-TIADoOGV.Dgz1NuyKVbgWLesLg5kjZOiImqpMs..KuxJQcA5-61QXay0ZZ.zM35KzJSu0-4Tr7ifxf9SDipQHr6DBbQ6JDi8GCIcYqoZLSJdRBKEgWXoQZ4NMBYgNi3sR0ADrrc5klbGSuDBkuYGFQWY6bxBr89mdCKdJ0TCwxPKca.8lwA4mIUOsazbkHgOxl-eF9NbnyKfQO2v08tP-y2MmA-.0deM.4l0uKfIzvzbxZJ4oMed22T5BQgnDIT6NrUer46tLFSMMOVASxnzRTgEHTaGuCWmUKQd0O024bSoSpjteRmQm7-0UojgXfqbv-NRYqADxvnS64NfkueCbqr0F3ip.0YoXHraWQ1ebKgj1tfd71KFMCU8nP2nhDiWpAPM5QnbUMfuj4qTy84eRqRCIRNKZZSRg8IqzUumsFTcrWGQkcARYgbmJHD
