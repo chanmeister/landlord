@@ -1271,4 +1271,72 @@ module.exports = [
     await t.gameEnds(ps); await t.logOk();
     await t.waitFor(async () => Object.keys((await db.get('scores')).games).join() === 'g1,g2', 8000, 'only games 1 and 2 are in the table scores');
   }],
+  // ---- v3.68: the four bugs the 100,000 simulated online games found (each one fails on v3.67) ----
+  ['a player who bids 7 and picks the middle cards while the host is out of touch: both moves count and the game goes on', async t => {
+    t.grace = 30; t.away = 60;
+    const ps = await table(t, ['Ann', 'Ben']), [a, b] = ps;
+    await a.auto(true, { bid: 'pass' }); await b.auto(true, { hold: true, bid: 'max', kitty: 3 });
+    await a.start();
+    await t.waitFor(() => b.ev(() => [...document.querySelectorAll('.bidbtn')].some(x => x.offsetParent)), 60000, 'Ben is asked to bid');
+    await a.offline(true);
+    const k0 = (await log()).length;
+    await b.auto(true, { hold: false });
+    await t.waitFor(() => b.ev(() => !!document.querySelector('.kittyrow')), 20000, 'Ben picks middle cards');
+    await sleep(4000);
+    t.ok((await log()).length === k0, 'the host logged nothing meanwhile');
+    await a.offline(false);
+    await t.waitFor(inPlay, 40000, 'the game goes on once the host is back');
+    const l = await log(), sb = await seatOf(b);
+    t.ok(l.some(e => e.t === 'bid' && e.s === sb && e.v === 7), "Ben's bid of 7 was logged");
+    t.ok(l.some(e => e.t === 'kitty' && e.s === sb && Object.values(e.v).length === 3), 'and so was his pick of 3 middle cards');
+    await t.gameEnds(ps); await t.logOk();
+  }],
+  ['the host taps Leave while their connection is dead: the other player still becomes the host', async t => {
+    t.grace = 20; t.away = 60;
+    const ps = await table(t, ['Ann', 'Ben'], { Ann: { deadSockets: true } }), [a, b] = ps, ua = await a.uid(), ub = await b.uid();
+    await startAll(t, ps, { Ben: { bid: 'pass' } });
+    await t.waitFor(inPlay, 60000, 'cards are played');
+    await a.killSockets(); await a.leaveGame('Leave'); // dead, and her page hasn't noticed
+    await t.waitFor(async () => (await meta()).hostUid === ub, 30000, 'Ben is the host');
+    const k = (await log()).length;
+    await t.waitFor(async () => (await log()).length > k + 2 || (await meta()).phase === 'over', 30000, 'the game goes on');
+    await t.gameEnds([b]); await t.logOk();
+    t.ok(await a.screen() === 'online' && (await game()).uids.indexOf(ua) < 0, 'Ann is in the lobby and a bot has her seat');
+  }],
+  ['the host changes right after the middle cards were picked: bidder and partner keep the cards they were given', async t => {
+    t.speed = 1; t.grace = 20; t.away = 60; // normal speed: the new host must be in the 1.1 s pause that shows the pick
+    const ps = await table(t, ['Ann', 'Ben', 'Cat']), [a, b, c] = ps, uc = await c.uid();
+    await a.auto(true, { bid: 'pass' }); await c.auto(true, { bid: 'pass' }); await b.auto(true, { bid: 'max', kitty: 4 });
+    await a.start();
+    const kt = await (async () => { const end = Date.now() + 90000; while (Date.now() < end) { const e = (await log()).find(x => x.t === 'kitty'); if (e) return e; await sleep(40); } })();
+    t.ok(kt && kt.s === await seatOf(b), 'Ben picked middle cards');
+    await sleep(350); await db.set('meta/hostUid', uc);
+    const idx = Object.values(kt.v), sec = Object.values((await db.get('secret')).kitty), want = [...idx, ...[0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i))].map(i => sec[i]);
+    await t.waitFor(() => c.ev(() => PlayMode.online()).then(async () => (await c.toasts()).some(x => /You are now the host/.test(x))), 15000, 'Cat is the host');
+    for (const p of ps) await p.ev(() => { const w = UI.wait; UI.wait = ms => w(ms / 6); }).catch(() => {});
+    await sleep(3000);
+    const mine = Object.values((await db.get(`priv/${kt.s}/kitty`)).ids);
+    t.ok(mine.join() === want.slice(0, idx.length).join(), `Ben's middle cards are unchanged (${mine} / ${want.slice(0, idx.length)})`);
+    await t.gameEnds(ps);
+    const l = await t.logOk();
+    t.ok(Object.values(l[l.length - 1].v.kitty).join() === want.join(), 'and the finished game has the same split');
+    const used = l.filter(e => e.t === 'play' && e.v).flatMap(e => Object.values(e.v));
+    t.ok(new Set(used).size === used.length, 'no card was played twice');
+  }],
+  ['a host who drops out and comes back after the game has ended sees how it ended', async t => {
+    const ps = await table(t, ['Ann', 'Ben'], { Ann: { deadSockets: true } }), [a, b] = ps;
+    await startAll(t, ps);
+    await t.waitFor(inPlay, 60000, 'cards are played');
+    await a.cut(true);
+    const ub = await b.uid();
+    await t.waitFor(async () => (await meta()).hostUid === ub, 60000, 'Ben takes over as host');
+    await t.gameEnds([b]);
+    t.ok(!(await a.result()), 'Ann has no result yet');
+    await a.cut(false);
+    await t.gameEnds(ps); await t.logOk();
+    const s = await db.get('scores');
+    t.ok(Object.keys(s.games).length === 1, 'the game is in the table scores once');
+    await b.clickText('.modal button', /^Next game$/);
+    await t.waitFor(async () => (await game()).no === 2 && await a.atTable() && !(await a.result()), 20000, 'Ann is in the next game');
+  }],
 ];

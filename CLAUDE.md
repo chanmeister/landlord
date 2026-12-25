@@ -234,7 +234,7 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   (RTDB asia-southeast1, anonymous auth). Rules: `tools/firebase/database.rules.json` (Vincent pastes them in the console Rules tab).
   Data as in the plan below, simplified: no spectators node (watchers = presence not seated), game {no, dir, fb, names, kinds, uids, bots}
   (game no n: dir = n odd ? 1 : -1, first bidder abs (n-1)%6), log/{n} {t, s abs, g no, v} (bid amount / kitty idx / play card ids / end
-  {hands, kitty}), actions/{seat} {n, t, g, v}, priv/{seat} {no, hand, kitty {no, ids}}. play.js hooks: `startNet(o)`, `net.mine/other/
+  {hands, kitty}), actions/{seat}/{n} {n, t, g, k, v} (v3.68), priv/{seat} {no, hand, kitty {no, ids}}. play.js hooks: `startNet(o)`, `net.mine/other/
   sendKitty/myKitty/end/next/lobby`; online games skip local scores/advanceMeta/undo/dev control. Phases lobby|play|over; seats can
   change except during play. Host leaving mid-game stalls it (part B). Leaving a game = back to lobby, no rejoin yet.
   Tests: Firebase emulators (firebase-tools@14 works with Java 21; `cd tools/firebase && firebase emulators:start --only database,auth
@@ -656,6 +656,13 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   no higher while on 2 cards (`cantPair`), and finishChance >= 0.03; else the lowest single if it's free, else the normal leads. Changed leads played out both ways from the real hands
   (look-ahead off, fresh deals): 61 spots, wins 67% -> 75% (z 1.7, 7 better / 2 worse). Rejected: single instead of any pair the plan uses elsewhere (e.g. 4 4 of a straight), 262 spots, even.
   tools/ab.js look-ahead on, 484 deals: 0 errors, 1 gained / 1 lost (it fires about once in 45 games). 3 cases (46 pass).
+- v3.68 (100,000 simulated online games on v3.67, then Vincent: fix the 4 bugs): (1) freeze: two moves in a row by one player while the host is out of touch (bid 7 then the
+  middle cards, or those then the first lead): the second overwrote the first in `actions/{seat}`. Moves now go to `actions/{seat}/{n}` with `k` = how much of the log the player had
+  seen; the host's `sentMove` ignores a move made on top of one a bot replaced. No rules change. (2) freeze: the host taps Leave while their connection is dead: the hand-off transaction
+  was lost and they stayed host in the lobby; `watch()` repeats `handOff`. (3) middle cards shared out differently when the host changed within ~1 s of the pick: play.js `kittyPhase` had no
+  `alive(ep)` after `wait(1100)`, so the old table's loop reordered the new table's kitty. (4) a dropped host who came back after the end sat at a dead table: `missedEnd` ->
+  restart, `maybeJoin` with `late` reads the result from the log. (5) `maybeJoin` does nothing after ‹ Home (`!here`): Home right after Take this seat pulled you back in.
+  mptest 67-70 (each fails on v3.67). Simulator: 30 bad evenings replayed clean, ~7,000 fresh games full of faults, 0 problems. Known test-tool flake: soak.js "reading 'evaluate'" = its own page reload.
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

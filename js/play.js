@@ -939,6 +939,7 @@ const PlayMode = (() => {
       els.forEach((e, i) => e.classList.toggle('sel', i < k));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k} (as in the saved game).`;
       await wait(1100);
+      if (!alive(ep)) return;
     }
     else if (g.bidder === 0 && myMove()) {
       // I choose exactly which cards to take; put them first so the rest of the game (and replays) sees take = first k.
@@ -962,6 +963,7 @@ const PlayMode = (() => {
       els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
       await wait(1100);
+      if (!alive(ep)) return; // g may be the next table's by now (the host left just then): don't shuffle its middle cards (v3.68)
       g.kitty = order(idx).map(i => g.kitty[i]);
       els = order(idx).map(i => els[i]);
     }
@@ -974,6 +976,7 @@ const PlayMode = (() => {
       els.forEach((e, i) => e.classList.toggle('sel', idx.includes(i)));
       $('#kTxt').textContent = `${nm[g.bidder]} takes ${k}, ${nm[g.partner]} gets ${6 - k}.`;
       await wait(1100);
+      if (!alive(ep)) return;
       const order = idx.concat([0, 1, 2, 3, 4, 5].filter(i => !idx.includes(i))); // taken cards first: take = first k
       g.kitty = order.map(i => g.kitty[i]);
       els = order.map(i => els[i]);
