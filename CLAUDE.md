@@ -47,7 +47,7 @@ Consecutive pairs beat a straight of the same card count. Bombs beat anything.
 
 ## Bots (bots.js defaults; level 0 Rock … 10 Maniac)
 Names have no -bot (v3.31; the UI adds "bot"). May defender 2 · Jono racer 9 · Chucky racer 10 · Maz balanced 7 · Brenda defender 1 · Mandy defender 0 · Nick balanced 5 · Alice balanced 6 (v1.96, REVS rev 2).
-Level 10: bids 3 every hand, takes all 5 middle cards, bids 4+ only with a bomb or 3+ triples. Level 0: needs 3 bombs + support to bid.
+Level 10: opens at 3 from strength 4.5 or with two bombs (about 7 hands in 10, v3.69), takes all 5 middle cards, bids 4+ only with a bomb or 3+ triples. Level 0: needs 3 bombs + support to bid.
 Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
 
 ## Testing
@@ -663,6 +663,10 @@ Level ≤2: needs 2 bombs + support. Bot Plan ideas still open in ai.js.
   `alive(ep)` after `wait(1100)`, so the old table's loop reordered the new table's kitty. (4) a dropped host who came back after the end sat at a dead table: `missedEnd` ->
   restart, `maybeJoin` with `late` reads the result from the log. (5) `maybeJoin` does nothing after ‹ Home (`!here`): Home right after Take this seat pulled you back in.
   mptest 67-70 (each fails on v3.67). Simulator: 30 bad evenings replayed clean, ~7,000 fresh games full of faults, 0 problems. Known test-tool flake: soak.js "reading 'evaluate'" = its own page reload.
+- v3.69 (Vincent: "the most aggressive setting player shouldn't always bid"): level 10 passes on really weak hands. ai.js `maxWant`: same scale as the other aggressive
+  bots (`maxBidFor(s + 2.5)`: 3 from strength 4.5, or with two bombs); above that as before (3 without a bomb or 3+ triples, else up to 5+). Opens on 71% of hands (was 100%; level 9 63%).
+  Same deals, bid v pass under 4.5, look-ahead ON, 1173 hands: bidding cost it ~1.2 points a hand (z ~8), wins 24-30% as bidder. 6000 games look-ahead off old/new: Chucky wins 45.9 -> 48.6%
+  of his bids, -0.37 -> -0.28 points a game; auto-wins at 2: 129 -> 239. From 5 to 9.5 a 3 also costs ~0.6-0.9 points against passing: left alone (it's meant to be bold). 2 cases (48 pass).
 - Part 15 tools (`tools/`, not part of the app): `finstats.js` (part 23b, sim.js + finishing stats in `FIN`), `sim.js` (headless bot games + anomaly checks + LL1- codes), `sim-summary.js`, `rarity5.js`.
 
 ## Multiplayer plan (agreed with Vincent, 19 Dec; build in parts "Landlord part N: multiplayer A/B/C")

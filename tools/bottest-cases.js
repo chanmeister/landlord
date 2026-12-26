@@ -11,7 +11,7 @@ const V199 = 'LL3-JanJILGAgXVF-rn2nL9ggLKzVkfw0sKmrHuFsIbazD-kInI1dyMMdwrIkElHU7
 const MANDY = 'LL2-LaHJIGDAgyYQSZMoOacKU85KTB0DgcPXinXTCNBM4L696flNJLEykgaUnxL01DMGhBQAQmxBQIQqxBQAQraBRWhRWgR4IFwRTBN0Epf4V3_4G4BgLgPgTgX_4F4Mgf_5QAERPlAAkuURJXeUACX-UAACn-GMa7_-EIlv_jh4v_o';
 const R = 'bug-reports/fixed/';
 
-module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
+module.exports = ({ fromCode, built, AI, Game, History, prof, cards }) => {
   // Part 20b sim position (seed 7): May (farmer, 3 cards) led a single 3. Chucky bidder, Nick his partner on 1 card (a Q).
   // 3 jokers and four 2s already played. Seats act 0 -> 5.
   const p20b = (me, extra = {}) => built({
@@ -36,6 +36,9 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
     const got = AI.bid(g.hands[s], open ? 0 : g.highBid, () => 0.5, prof(rec.names[s]));
     return { got, ok: test(got), err: 'bid ' + got };
   };
+
+  // Chucky's (level 10) opening bid on a hand.
+  const maxBidOn = (hand, test) => () => { const got = AI.bid(cards(hand), 0, () => 0.5, prof('Chucky')); return { got, ok: test(got), err: 'bid ' + got }; };
 
   return [
     // ---- v1.95 / part 20b finding 1: block a 1-card opponent with a high non-bomb single (A or 2: v1.97 takes the lowest
@@ -220,5 +223,8 @@ module.exports = ({ fromCode, built, AI, Game, History, prof }) => {
       ],
       me: 0, bidder: 5, bid: 3 }),
       expect: { play: '4 4', why: /lowest pair/ } },
+    // ---- v3.69: the most aggressive level passes on really weak hands, but still opens on hands others pass.
+    { name: 'v3.69 Chucky passes a really weak hand', bid: maxBidOn('3 4 4 5 6 6 8 8 9 9 10 J J Q K K A', b => b === 0) },
+    { name: 'v3.69 Chucky still opens a so-so hand', bid: maxBidOn('3 3 4 5 5 6 7 8 9 9 10 J Q K A 2 2', b => b === 3) },
   ];
 };

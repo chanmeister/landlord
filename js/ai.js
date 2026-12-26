@@ -270,13 +270,17 @@ const AI = (() => {
     if (ctx._gamble === undefined) ctx._gamble = Math.random() < a * 0.8;
     return ctx._gamble;
   };
-  // The ends of the slider. Level 0 (aggr -1) almost never bids; level 10 (aggr +1) bids 3 on every hand,
-  // and only goes to 4 or more with something to hope on: a bomb, or 3+ triples that the middle cards could turn into bombs.
+  // The ends of the slider. Level 0 (aggr -1) almost never bids; level 10 (aggr +1) opens on the weakest hands of all
+  // (still passing on really weak ones, Vincent), and only goes to 4 or more with something to hope on: a bomb, or 3+ triples
+  // that the middle cards could turn into bombs.
   const isMax = a => a >= 0.99, isMin = a => a <= -0.99;
   const bombCount = hand => plan(hand).filter(c => E.isBomb(c)).length;
   const tripleCount = hand => { const cm = E.countMap(hand); return Object.values(cm).filter(n => n === 3).length; };
   const maxDecent = hand => bombCount(hand) >= 1 || tripleCount(hand) >= 3;
   const maxBidFor = s => (s >= 15 ? 7 : s >= 13 ? 6 : s >= 11 ? 5 : s >= 9.5 ? 4 : s >= 7 ? 3 : 0);
+  // Level 10's highest bid: the same scale as the other aggressive bots (3 from strength 4.5, or with two bombs), then capped
+  // at 3 without something to hope on and taken to at least 5 with it.
+  const maxWant = (hand, s) => (maxBidFor(s + 2.5) < 3 && bombCount(hand) < 2 ? 0 : maxDecent(hand) ? Math.max(5, maxBidFor(s + 2.5)) : 3);
   // Bidding keeps going round until everyone else passes. Bots raise one step at a time;
   // strong hands sometimes hold back early to let others commit first.
   function bid(hand, currentBid, rnd = Math.random, profile) {
@@ -292,8 +296,8 @@ const AI = (() => {
       else if (-a >= 0.6) want = bombs >= 2 && support ? maxBidFor(s - 1) : 0;
       else want = maxBidFor(s - 3 * -a);
     } else {
-      if (isMax(a)) { // bids 3 every hand however weak; 4+ only with a bomb or lots of triples
-        want = maxDecent(hand) ? Math.max(5, maxBidFor(s + 2.5)) : 3;
+      if (isMax(a)) {
+        want = maxWant(hand, s);
         return want > currentBid ? Math.max(3, currentBid + 1) : 0;
       }
       // Aggressive: bid on hope (the kitty may fill the gaps), and bid high straight away.
@@ -319,8 +323,8 @@ const AI = (() => {
       txt += ok ? ' · lowest level: has 3 bombs and support' : ' · lowest level: won\'t bid without 3 bombs and strong support';
     } else if (isMax(a)) {
       const t = tripleCount(hand), ok = maxDecent(hand);
-      want = ok ? Math.max(5, maxBidFor(s + 2.5)) : 3;
-      txt += ok ? ` · highest level: bids 3 on anything, and has ${bombs ? bombs + ' bomb' + (bombs > 1 ? 's' : '') : t + ' triples'} so will go higher` : ' · highest level: bids 3 on anything, but no bomb or 3+ triples to go higher';
+      want = maxWant(hand, s);
+      txt += ` · highest level: counts it as ${r1(s + 2.5)}` + (!want ? ', too weak even for a 3' : ok ? `, and has ${bombs ? bombs + ' bomb' + (bombs > 1 ? 's' : '') : t + ' triples'} so will go higher` : ', but no bomb or 3+ triples to go higher than 3');
     } else if (a < 0 && -a >= 0.6) {
       const rest = pl.filter(c => !E.isBomb(c)), high = hand.filter(c => c.p >= 14).length;
       const ok = bombs >= 2 && (rest.length <= 6 || high >= 6);

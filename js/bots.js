@@ -51,7 +51,7 @@ const Bots = (() => {
   const reset = () => Store.set('bots', null);
   const profile = b => ({ style: b.style, aggr: (b.level - 5) / 5 });
   const levelHelp = v => v === 0 ? 'Almost never bids, even with two bombs. Holds bombs until an opponent is about to go out.'
-    : v === 10 ? 'Bids 3 on every hand however weak and takes all 5 middle cards. Only bids 4 or more with a bomb or lots of triples that could turn into bombs.'
+    : v === 10 ? 'Bids 3 on most hands, passes only on really weak ones, and takes all 5 middle cards. Only bids 4 or more with a bomb or lots of triples that could turn into bombs.'
     : v <= 3 ? 'Rarely bids without two bombs and strong cards. Holds bombs until an opponent is about to go out.'
     : v <= 6 ? 'Plays the odds.' : 'Takes gambles: bets the card that beats it isn\'t out there, bids high and takes lots of middle cards.';
   const LEVELS = ['Rock', 'Very cautious', 'Cautious', 'Careful', 'Steady', 'Normal', 'Bold', 'Aggressive', 'Very aggressive', 'Reckless', 'Maniac'];
